@@ -1,4 +1,4 @@
-﻿
+﻿using NebimLab.Api.DTOs.Products;
 using Microsoft.AspNetCore.Mvc;
 using NebimLab.Api.Interfaces;
 using NebimLab.Api.Models;
@@ -21,7 +21,16 @@ public class ProductsController : ControllerBase
     {
         var products = await _productService.GetAllAsync();
 
-        return Ok(products);
+        var response = products.Select(p => new ProductResponseDto
+        {
+            Id = p.Id,
+            Name = p.Name,
+            Barcode = p.Barcode,
+            Price = p.Price,
+            StockQuantity = p.StockQuantity
+        }).ToList();
+
+        return Ok(response);
     }
 
     [HttpGet("{id}")]
@@ -34,24 +43,58 @@ public class ProductsController : ControllerBase
             return NotFound("Ürün bulunamadı.");
         }
 
-        return Ok(product);
+        var response = new ProductResponseDto
+        {
+            Id = product.Id,
+            Name = product.Name,
+            Barcode = product.Barcode,
+            Price = product.Price,
+            StockQuantity = product.StockQuantity
+        };
+
+        return Ok(response);
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create(Product product)
+    public async Task<IActionResult> Create(CreateProductDto dto)
     {
+        var product = new Product
+        {
+            Name = dto.Name,
+            Barcode = dto.Barcode,
+            Price = dto.Price,
+            StockQuantity = dto.StockQuantity
+        };
+
         var createdProduct = await _productService.CreateAsync(product);
+
+        var response = new ProductResponseDto
+        {
+            Id = createdProduct.Id,
+            Name = createdProduct.Name,
+            Barcode = createdProduct.Barcode,
+            Price = createdProduct.Price,
+            StockQuantity = createdProduct.StockQuantity
+        };
 
         return CreatedAtAction(
             nameof(GetById),
-            new { id = createdProduct.Id },
-            createdProduct
+            new { id = response.Id },
+            response
         );
     }
 
     [HttpPut("{id}")]
-    public async Task<IActionResult> Update(int id, Product product)
+    public async Task<IActionResult> Update(int id, UpdateProductDto dto)
     {
+        var product = new Product
+        {
+            Name = dto.Name,
+            Barcode = dto.Barcode,
+            Price = dto.Price,
+            StockQuantity = dto.StockQuantity
+        };
+
         var updatedProduct = await _productService.UpdateAsync(id, product);
 
         if (updatedProduct == null)
@@ -59,7 +102,16 @@ public class ProductsController : ControllerBase
             return NotFound("Güncellenecek ürün bulunamadı.");
         }
 
-        return Ok(updatedProduct);
+        var response = new ProductResponseDto
+        {
+            Id = updatedProduct.Id,
+            Name = updatedProduct.Name,
+            Barcode = updatedProduct.Barcode,
+            Price = updatedProduct.Price,
+            StockQuantity = updatedProduct.StockQuantity
+        };
+
+        return Ok(response);
     }
 
     [HttpDelete("{id}")]
