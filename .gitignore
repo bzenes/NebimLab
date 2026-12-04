@@ -1,0 +1,20 @@
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# Build outputs
+bin/
+obj/
+
+# NuGet
+*.nupkg
+packages/
+
+# Local configuration and secrets
+appsettings.Development.json
+secrets.json
+
+# IDE
+.idea/
+.vscode/

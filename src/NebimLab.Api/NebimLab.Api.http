@@ -1,0 +1,6 @@
+@NebimLab.Api_HostAddress = http://localhost:5209
+
+GET {{NebimLab.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
