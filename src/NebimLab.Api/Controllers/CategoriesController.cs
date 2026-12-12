@@ -1,0 +1,36 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using NebimLab.Api.Data;
+using NebimLab.Api.DTOs.Products;
+using NebimLab.Api.Models;
+
+namespace NebimLab.Api.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+public sealed class CategoriesController(AppDbContext context) : ControllerBase
+{
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<CategoryDto>> GetById(int id, CancellationToken cancellationToken)
+    {
+        var category = await context.Categories.AsNoTracking()
+            .Where(item => item.Id == id).Select(item => new CategoryDto(item.Id, item.Name))
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (category is null)
+        {
+            return Problem(statusCode: StatusCodes.Status404NotFound, detail: "Kategori bulunamadı.");
+        }
+
+        return Ok(category);
+    }
+
+    [HttpPost]
+    public async Task<ActionResult<CategoryDto>> Create(CreateCategoryDto request, CancellationToken cancellationToken)
+    {
+        var category = new Category { Name = request.Name.Trim() };
+        context.Categories.Add(category);
+        await context.SaveChangesAsync(cancellationToken);
+        return CreatedAtAction(nameof(GetById), new { id = category.Id }, new CategoryDto(category.Id, category.Name));
+    }
+}

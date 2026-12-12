@@ -1,7 +1,11 @@
 ﻿using NebimLab.Api.DTOs.Products;
 using Microsoft.AspNetCore.Mvc;
+using FluentValidation;
+using FluentValidation.Results;
+using System.Globalization;
+using Range = System.ComponentModel.DataAnnotations.RangeAttribute;
 using NebimLab.Api.Interfaces;
-using NebimLab.Api.Models;
+using NebimLab.Api.Mapping;
 
 namespace NebimLab.Api.Controllers;
 
@@ -17,20 +21,22 @@ public class ProductsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAll()
+    public async Task<ActionResult<IReadOnlyList<ProductResponseDto>>> GetAll(
+        [FromQuery] ProductListQuery query,
+        [FromServices] IValidator<ProductListQuery> validator,
+        CancellationToken cancellationToken)
     {
-        var products = await _productService.GetAllAsync();
-
-        var response = products.Select(p => new ProductResponseDto
+        var validation = await validator.ValidateAsync(query, cancellationToken);
+        if (!validation.IsValid)
         {
-            Id = p.Id,
-            Name = p.Name,
-            Barcode = p.Barcode,
-            Price = p.Price,
-            StockQuantity = p.StockQuantity
-        }).ToList();
+            return InvalidProduct(validation);
+        }
 
-        return Ok(response);
+        var page = await _productService.GetPageAsync(query, cancellationToken);
+        Response.Headers["X-Page"] = query.Page.ToString(CultureInfo.InvariantCulture);
+        Response.Headers["X-Page-Size"] = query.PageSize.ToString(CultureInfo.InvariantCulture);
+        Response.Headers["X-Total-Count"] = page.TotalCount.ToString(CultureInfo.InvariantCulture);
+        return Ok(page.Items);
     }
 
     [HttpGet("{id}")]
@@ -40,42 +46,23 @@ public class ProductsController : ControllerBase
 
         if (product == null)
         {
-            return NotFound("Ürün bulunamadı.");
+            return Problem(statusCode: StatusCodes.Status404NotFound, detail: "Ürün bulunamadı.");
         }
 
-        var response = new ProductResponseDto
-        {
-            Id = product.Id,
-            Name = product.Name,
-            Barcode = product.Barcode,
-            Price = product.Price,
-            StockQuantity = product.StockQuantity
-        };
-
-        return Ok(response);
+        return Ok(product.ToResponseDto());
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create(CreateProductDto dto)
+    public async Task<IActionResult> Create(CreateProductDto dto, [FromServices] IValidator<CreateProductDto> validator)
     {
-        var product = new Product
+        var validation = await validator.ValidateAsync(dto, HttpContext.RequestAborted);
+        if (!validation.IsValid)
         {
-            Name = dto.Name,
-            Barcode = dto.Barcode,
-            Price = dto.Price,
-            StockQuantity = dto.StockQuantity
-        };
+            return InvalidProduct(validation);
+        }
 
-        var createdProduct = await _productService.CreateAsync(product);
-
-        var response = new ProductResponseDto
-        {
-            Id = createdProduct.Id,
-            Name = createdProduct.Name,
-            Barcode = createdProduct.Barcode,
-            Price = createdProduct.Price,
-            StockQuantity = createdProduct.StockQuantity
-        };
+        var createdProduct = await _productService.CreateAsync(dto.ToEntity());
+        var response = createdProduct.ToResponseDto();
 
         return CreatedAtAction(
             nameof(GetById),
@@ -85,33 +72,23 @@ public class ProductsController : ControllerBase
     }
 
     [HttpPut("{id}")]
-    public async Task<IActionResult> Update(int id, UpdateProductDto dto)
+    public async Task<IActionResult> Update(
+        int id, UpdateProductDto dto, [FromServices] IValidator<UpdateProductDto> validator)
     {
-        var product = new Product
+        var validation = await validator.ValidateAsync(dto, HttpContext.RequestAborted);
+        if (!validation.IsValid)
         {
-            Name = dto.Name,
-            Barcode = dto.Barcode,
-            Price = dto.Price,
-            StockQuantity = dto.StockQuantity
-        };
+            return InvalidProduct(validation);
+        }
 
-        var updatedProduct = await _productService.UpdateAsync(id, product);
+        var updatedProduct = await _productService.UpdateAsync(id, dto.ToEntity());
 
         if (updatedProduct == null)
         {
-            return NotFound("Güncellenecek ürün bulunamadı.");
+            return Problem(statusCode: StatusCodes.Status404NotFound, detail: "Güncellenecek ürün bulunamadı.");
         }
 
-        var response = new ProductResponseDto
-        {
-            Id = updatedProduct.Id,
-            Name = updatedProduct.Name,
-            Barcode = updatedProduct.Barcode,
-            Price = updatedProduct.Price,
-            StockQuantity = updatedProduct.StockQuantity
-        };
-
-        return Ok(response);
+        return Ok(updatedProduct.ToResponseDto());
     }
 
     [HttpDelete("{id}")]
@@ -121,9 +98,53 @@ public class ProductsController : ControllerBase
 
         if (!isDeleted)
         {
-            return NotFound("Silinecek ürün bulunamadı.");
+            return Problem(statusCode: StatusCodes.Status404NotFound, detail: "Silinecek ürün bulunamadı.");
         }
 
         return NoContent();
+    }
+
+    [HttpGet("{id:int}/stock-movements")]
+    public async Task<ActionResult<IReadOnlyList<StockMovementDto>>> GetStockMovements(
+        int id, CancellationToken cancellationToken,
+        [Range(typeof(long), "1", "9223372036854775807")] long? beforeId = null,
+        [Range(1, ProductListQuery.MaxPageSize)] int pageSize = ProductListQuery.DefaultPageSize)
+    {
+        var movements = await _productService.GetStockMovementsAsync(id, beforeId, pageSize, cancellationToken);
+        if (movements is null)
+        {
+            return Problem(statusCode: StatusCodes.Status404NotFound, detail: "Ürün bulunamadı.");
+        }
+
+        return Ok(movements);
+    }
+
+    [HttpPost("{id:int}/stock-movements")]
+    public async Task<ActionResult<StockMovementDto>> AddStockMovement(
+        int id, CreateStockMovementDto request, CancellationToken cancellationToken)
+    {
+        if (request.QuantityDelta == 0)
+        {
+            ModelState.AddModelError(nameof(request.QuantityDelta), "Stok hareketi sıfır olamaz.");
+            return ValidationProblem(ModelState);
+        }
+
+        var movement = await _productService.AddStockMovementAsync(id, request.QuantityDelta, cancellationToken);
+        if (movement is null)
+        {
+            return Problem(statusCode: StatusCodes.Status404NotFound, detail: "Ürün bulunamadı.");
+        }
+
+        return Ok(movement);
+    }
+
+    private ActionResult InvalidProduct(ValidationResult validation)
+    {
+        foreach (var error in validation.Errors)
+        {
+            ModelState.TryAddModelError(error.PropertyName, error.ErrorMessage);
+        }
+
+        return ValidationProblem(ModelState);
     }
 }

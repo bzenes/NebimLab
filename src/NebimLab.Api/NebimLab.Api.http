@@ -1,6 +1,146 @@
-@NebimLab.Api_HostAddress = http://localhost:5209
+@hostAddress = https://localhost:7280
+@testProductId = replace-with-created-id
+@missingProductId = -1
+@testCategoryId = replace-with-created-category-id
+@testOrderId = replace-with-created-order-id
+@orderKey = {{$guid}}
 
-GET {{NebimLab.Api_HostAddress}}/weatherforecast/
+### List products (200)
+GET {{hostAddress}}/api/products
 Accept: application/json
 
-###
+### Search and page in-stock products (200)
+GET {{hostAddress}}/api/products?name=Mapping&barcode=MAPPING-&inStock=true&sortBy=price&sortDirection=desc&page=1&pageSize=10
+Accept: application/json
+
+### Reject an oversized page (400)
+GET {{hostAddress}}/api/products?pageSize=101
+Accept: application/problem+json
+
+### Create a category (201)
+POST {{hostAddress}}/api/categories
+Content-Type: application/json
+
+{
+  "name": "Lighting"
+}
+
+### List products in a category (200)
+GET {{hostAddress}}/api/products?categoryId={{testCategoryId}}
+Accept: application/json
+
+### Receive stock for the test product (200)
+POST {{hostAddress}}/api/products/{{testProductId}}/stock-movements
+Content-Type: application/json
+
+{
+  "quantityDelta": 5
+}
+
+### Read stock history (200)
+GET {{hostAddress}}/api/products/{{testProductId}}/stock-movements?pageSize=10
+Accept: application/json
+
+### Reserve stock when creating an order (201)
+# To replay the same order, replace orderKey with a fixed UUID for both requests.
+POST {{hostAddress}}/api/orders
+Content-Type: application/json
+Idempotency-Key: {{orderKey}}
+
+{
+  "items": [
+    {
+      "productId": {{testProductId}},
+      "quantity": 1
+    }
+  ]
+}
+
+### Read an order (200)
+GET {{hostAddress}}/api/orders/{{testOrderId}}
+Accept: application/json
+
+### Cancel an order and release the reservation (200)
+POST {{hostAddress}}/api/orders/{{testOrderId}}/cancel
+
+### Get a product (200)
+# Set testProductId to the ID returned by the create request.
+GET {{hostAddress}}/api/products/{{testProductId}}
+Accept: application/json
+
+### Get a missing product (404)
+# Choose an ID that does not exist in the active database.
+GET {{hostAddress}}/api/products/{{missingProductId}}
+
+### Create a product (201 with Location)
+# Run requests that write data only in an authorized test database.
+POST {{hostAddress}}/api/products
+Content-Type: application/json
+
+{
+  "name": "Mapping Test Product",
+  "barcode": "MAPPING-TEST-001",
+  "price": 149.90,
+  "stockQuantity": 12
+}
+
+### Reject a duplicate barcode (409)
+# Run after the successful create request above.
+POST {{hostAddress}}/api/products
+Content-Type: application/json
+
+{
+  "name": "Conflicting Product",
+  "barcode": "MAPPING-TEST-001",
+  "price": 149.90,
+  "stockQuantity": 3
+}
+
+### Reject an invalid create request (400)
+POST {{hostAddress}}/api/products
+Content-Type: application/json
+
+{
+  "name": "",
+  "barcode": "",
+  "price": 0,
+  "stockQuantity": -1
+}
+
+### Update the product created for this test (200 with the same ID)
+PUT {{hostAddress}}/api/products/{{testProductId}}
+Content-Type: application/json
+
+{
+  "name": "Updated Mapping Test Product",
+  "barcode": "MAPPING-TEST-001",
+  "price": 159.90,
+  "stockQuantity": 8
+}
+
+### Reject an update with missing stockQuantity (400)
+PUT {{hostAddress}}/api/products/{{testProductId}}
+Content-Type: application/json
+
+{
+  "name": "Updated Mapping Test Product",
+  "barcode": "MAPPING-TEST-001",
+  "price": 159.90
+}
+
+### Update a missing product (404)
+PUT {{hostAddress}}/api/products/{{missingProductId}}
+Content-Type: application/json
+
+{
+  "name": "Mapping Test Product",
+  "barcode": "MAPPING-TEST-MISSING",
+  "price": 149.90,
+  "stockQuantity": 12
+}
+
+### Delete the product created for this test (204)
+DELETE {{hostAddress}}/api/products/{{testProductId}}
+
+### Delete a missing product (404)
+DELETE {{hostAddress}}/api/products/{{missingProductId}}
