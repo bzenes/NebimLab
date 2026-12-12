@@ -8,7 +8,6 @@ NebimLab, ürün kataloğu, stok ve sipariş senaryoları üzerinden profesyonel
 - `src/NebimLab.Application` — Sipariş oluşturma, idempotency ve stok rezervasyonu kullanım senaryoları. Veri erişimi için sipariş akışına özgü `IOrderStore` arayüzünü tanımlar.
 - `src/NebimLab.Domain` — Sipariş modeli, durum geçişleri ve rezervasyonun tamamlanma süresi. HTTP ve EF Core bağımlılığı yoktur.
 - `tests/NebimLab.Api.Tests` — xUnit domain ve mapping birim testleri, EF Core ve HTTP entegrasyon testleri. Veritabanı testleri sentetik veri ve teste özel SQLite in-memory veritabanı kullanır.
-- [AGENTS.md](AGENTS.md) — Geliştirme kuralları, aşamalı yol haritası ve teknik borçlar.
 
 ## Yerel geliştirme
 

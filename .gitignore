@@ -14,6 +14,7 @@ packages/
 # Local configuration and secrets
 appsettings.Development.json
 secrets.json
+/AGENTS.md
 
 # IDE
 .idea/
