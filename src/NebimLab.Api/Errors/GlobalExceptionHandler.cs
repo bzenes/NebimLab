@@ -38,9 +38,9 @@ internal sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> log
 
         const int statusCode = StatusCodes.Status500InternalServerError;
 
-        logger.LogError(exception,
-            "Unhandled exception for {RequestMethod}. Returning {StatusCode}. Trace ID: {TraceId}",
-            httpContext.Request.Method, statusCode, RequestProblems.GetTraceId(httpContext));
+        logger.LogError(
+            "Unhandled {ExceptionType} for {RequestMethod}. Returning {StatusCode}. Trace ID: {TraceId}",
+            exception.GetType().FullName, httpContext.Request.Method, statusCode, RequestProblems.GetTraceId(httpContext));
 
         await RequestProblems.WriteAsync(httpContext, statusCode);
         return true;

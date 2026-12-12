@@ -1,8 +1,10 @@
 using FluentValidation;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using NebimLab.Api.DTOs.Orders;
 using NebimLab.Application.Orders;
 using NebimLab.Domain.Orders;
+using NebimLab.Api.Security;
 
 namespace NebimLab.Api.Controllers;
 
@@ -11,6 +13,7 @@ namespace NebimLab.Api.Controllers;
 public sealed class OrdersController(OrderService service) : ControllerBase
 {
     [HttpPost]
+    [Authorize(Policy = ApiSecurity.OrderPlace)]
     public async Task<ActionResult<OrderDto>> Create(
         CreateOrderDto request,
         [FromHeader(Name = "Idempotency-Key")] Guid? key,
@@ -40,14 +43,17 @@ public sealed class OrdersController(OrderService service) : ControllerBase
     }
 
     [HttpGet("{id:long}")]
+    [Authorize(Policy = ApiSecurity.OrderRead)]
     public async Task<ActionResult<OrderDto>> Get(long id, CancellationToken cancellationToken) =>
         OrderResult(await service.GetAsync(id, cancellationToken));
 
     [HttpPost("{id:long}/cancel")]
+    [Authorize(Policy = ApiSecurity.OrderPlace)]
     public async Task<ActionResult<OrderDto>> Cancel(long id, CancellationToken cancellationToken) =>
         OrderResult(await service.ChangeStatusAsync(id, OrderStatus.Cancelled, cancellationToken));
 
     [HttpPost("{id:long}/fulfill")]
+    [Authorize(Policy = ApiSecurity.OrderFulfill)]
     public async Task<ActionResult<OrderDto>> Fulfill(long id, CancellationToken cancellationToken) =>
         OrderResult(await service.ChangeStatusAsync(id, OrderStatus.Fulfilled, cancellationToken));
 

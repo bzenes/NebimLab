@@ -63,8 +63,12 @@ public class GlobalErrorTests
         Assert.True(problem.Extensions.TryGetValue("traceId", out var traceId));
         Assert.False(string.IsNullOrWhiteSpace(traceId?.ToString()));
 
-        var entry = Assert.Single(logs.Errors, error => error.Exception?.Message == ThrowingProductService.OuterMessage);
-        Assert.Equal(ThrowingProductService.InnerMessage, entry.Exception?.InnerException?.Message);
+        Assert.Equal(traceId?.ToString(), Assert.Single(response.Headers.GetValues("X-Trace-Id")));
+        var entry = Assert.Single(logs.Errors, error => error.Properties.ContainsKey("ExceptionType"));
+        Assert.Equal(typeof(InvalidOperationException).FullName, entry.Properties["ExceptionType"]);
+        Assert.Null(entry.Exception);
+        Assert.DoesNotContain(ThrowingProductService.OuterMessage, entry.Message);
+        Assert.DoesNotContain(ThrowingProductService.InnerMessage, entry.Message);
         Assert.Equal(traceId?.ToString(), entry.Properties["TraceId"]);
         Assert.Equal(500, entry.Properties["StatusCode"]);
         Assert.Equal("GET", entry.Properties["RequestMethod"]);
@@ -141,11 +145,11 @@ public class GlobalErrorTests
             {
                 if (IsEnabled(logLevel) && state is IEnumerable<KeyValuePair<string, object?>> properties)
                 {
-                    errors.Enqueue(new ErrorLogEntry(exception, properties.ToDictionary()));
+                    errors.Enqueue(new ErrorLogEntry(exception, formatter(state, exception), properties.ToDictionary()));
                 }
             }
         }
     }
 
-    private sealed record ErrorLogEntry(Exception? Exception, Dictionary<string, object?> Properties);
+    private sealed record ErrorLogEntry(Exception? Exception, string Message, Dictionary<string, object?> Properties);
 }

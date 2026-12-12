@@ -1,6 +1,6 @@
 # NebimLab
 
-NebimLab, ürün kataloğu, stok ve sipariş senaryoları üzerinden profesyonel C# ve .NET backend geliştirmeyi öğretmek için kullanılan bir eğitim ve portföy projesidir. Nebim V3, ileride ele alınabilecek entegrasyon senaryolarından biridir.
+NebimLab, ürün kataloğu, stok hareketleri, sipariş ve stok rezervasyonunu yöneten bir .NET 10 Web API uygulamasıdır. Nebim V3 entegrasyonu yol haritasındadır.
 
 ## Proje yapısı
 
@@ -21,9 +21,41 @@ dotnet run --project src/NebimLab.Api --launch-profile https
 
 Swagger UI, Development ortamında `/swagger` yolundadır. Ürün CRUD ve hata yanıtı örnekleri [NebimLab.Api.http](src/NebimLab.Api/NebimLab.Api.http) dosyasındadır. Örnek yazma isteklerini yetkilendirilmiş bir test veritabanında çalıştırın.
 
+## Kimlik doğrulama
+
+API, JWT Bearer erişim token'ı bekler. Geçerli kimliği olmayan istekler `401`, gerekli rolü bulunmayan kimlikler `403` alır. İki hata da `ProblemDetails` biçimindedir.
+
+| İşlem | Roller |
+|---|---|
+| Ürün ve kategori okuma | `Admin`, `Warehouse`, `Sales`, `ReadOnly` |
+| Ürün ve kategori yazma | `Admin` |
+| Stok hareketi okuma ve yazma | `Admin`, `Warehouse` |
+| Sipariş okuma | `Admin`, `Warehouse`, `Sales` |
+| Sipariş oluşturma ve iptal | `Admin`, `Sales` |
+| Sipariş tamamlama | `Admin`, `Warehouse` |
+
+Yerel geliştirmede, çözüm kökünden aşağıdaki komutla bir saatlik test token'ı üretin. Art arda farklı roller denenecekse `--role` değerini değiştirin.
+
+```powershell
+dotnet user-jwts create --project src/NebimLab.Api/NebimLab.Api.csproj --role Admin --valid-for 1h --output token
+```
+
+Uygulama açıksa yeniden başlatın. Swagger'da **Authorize** düğmesine tıklayıp token'ı yapıştırın. Visual Studio `.http` örnekleri için token'ı aynı projenin **Kullanıcı Gizli Dizilerini Yönet** bölümünde `NebimLab:HttpClientToken` anahtarına ekleyip HTTP düzenleyicisinde `local` ortamını seçin. Token değerini kaynak dosyalarda saklamayın.
+
+Dağıtımda `Authentication__Schemes__Bearer__Authority` ve `Authentication__Schemes__Bearer__Audience` ayarlarını güvenilen HTTPS OpenID Connect sağlayıcısına ve bu API'nin hedef kitlesine göre yapılandırın. Sağlayıcı `sub` ve rol claim'lerini içeren, RS256 veya ES256 imzalı erişim token'ları vermelidir. API kullanıcı parolası saklamaz ve token üretmez. Üretim sağlayıcısıyla entegrasyon ve nesne bazında sipariş sahipliği ayrıca ele alınır. CVE-2026-128145 nedeniyle dağıtım ortamında .NET 10.0.16 veya sonraki bir güvenlik yaması kullanın.
+
 ## Mevcut durum
 
 Ürün CRUD, DTO mapping, merkezi `ProblemDetails` hata yanıtları, FluentValidation ve barkod çakışmasına verilen `409` yanıtı mevcut. `AddUniqueProductBarcode` migration'ı geliştirme SQL Server veritabanına uygulandı. Barkod sütunu `nvarchar(50) NOT NULL` ve unique index ile korunuyor.
+
+## Sağlık kontrolleri ve CI
+
+- `GET /health/live` uygulamanın yanıt verdiğini kontrol eder.
+- `GET /health/ready` veritabanı bağlantısını kontrol eder. Bağlantı başarısızsa `503` ve `Unhealthy` döner. İki uç nokta da token gerektirmez ve bağlantı ayrıntılarını yanıta eklemez.
+- JSON istek logları HTTP metodu, rota şablonu, durum kodu, süre ve trace kimliğini içerir. Yanıttaki `X-Trace-Id` ile ilgili kayıt bulunabilir.
+- ASP.NET Core'un `Microsoft.AspNetCore.Hosting` meter'ı `http.server.request.duration` ölçümünü yayımlar. Durum koduna göre istek sayısı ve hata oranı bu ölçümden çıkarılabilir. Yerel inceleme için `dotnet-counters monitor --process-id <pid> --counters Microsoft.AspNetCore.Hosting` kullanılabilir.
+
+GitHub Actions, `main` dalına push ve bu dala açılan pull request'lerde .NET 10 ile restore, Release derleme ve izole testleri çalıştırır. İş akışı geliştirme SQL Server'ına veya gizli yapılandırmaya ihtiyaç duymaz. [.github/workflows/ci.yml](.github/workflows/ci.yml)
 
 ## Ürün listeleme
 

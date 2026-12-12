@@ -1,11 +1,13 @@
 ﻿using NebimLab.Api.DTOs.Products;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using FluentValidation;
 using FluentValidation.Results;
 using System.Globalization;
 using Range = System.ComponentModel.DataAnnotations.RangeAttribute;
 using NebimLab.Api.Interfaces;
 using NebimLab.Api.Mapping;
+using NebimLab.Api.Security;
 
 namespace NebimLab.Api.Controllers;
 
@@ -21,6 +23,7 @@ public class ProductsController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Policy = ApiSecurity.CatalogRead)]
     public async Task<ActionResult<IReadOnlyList<ProductResponseDto>>> GetAll(
         [FromQuery] ProductListQuery query,
         [FromServices] IValidator<ProductListQuery> validator,
@@ -40,6 +43,7 @@ public class ProductsController : ControllerBase
     }
 
     [HttpGet("{id}")]
+    [Authorize(Policy = ApiSecurity.CatalogRead)]
     public async Task<IActionResult> GetById(int id)
     {
         var product = await _productService.GetByIdAsync(id);
@@ -53,6 +57,7 @@ public class ProductsController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = ApiSecurity.CatalogWrite)]
     public async Task<IActionResult> Create(CreateProductDto dto, [FromServices] IValidator<CreateProductDto> validator)
     {
         var validation = await validator.ValidateAsync(dto, HttpContext.RequestAborted);
@@ -72,6 +77,7 @@ public class ProductsController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [Authorize(Policy = ApiSecurity.CatalogWrite)]
     public async Task<IActionResult> Update(
         int id, UpdateProductDto dto, [FromServices] IValidator<UpdateProductDto> validator)
     {
@@ -92,6 +98,7 @@ public class ProductsController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Policy = ApiSecurity.CatalogWrite)]
     public async Task<IActionResult> Delete(int id)
     {
         var isDeleted = await _productService.DeleteAsync(id);
@@ -105,6 +112,7 @@ public class ProductsController : ControllerBase
     }
 
     [HttpGet("{id:int}/stock-movements")]
+    [Authorize(Policy = ApiSecurity.StockManage)]
     public async Task<ActionResult<IReadOnlyList<StockMovementDto>>> GetStockMovements(
         int id, CancellationToken cancellationToken,
         [Range(typeof(long), "1", "9223372036854775807")] long? beforeId = null,
@@ -120,6 +128,7 @@ public class ProductsController : ControllerBase
     }
 
     [HttpPost("{id:int}/stock-movements")]
+    [Authorize(Policy = ApiSecurity.StockManage)]
     public async Task<ActionResult<StockMovementDto>> AddStockMovement(
         int id, CreateStockMovementDto request, CancellationToken cancellationToken)
     {

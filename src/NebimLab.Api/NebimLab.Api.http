@@ -7,18 +7,22 @@
 
 ### List products (200)
 GET {{hostAddress}}/api/products
+Authorization: Bearer {{apiToken}}
 Accept: application/json
 
 ### Search and page in-stock products (200)
 GET {{hostAddress}}/api/products?name=Mapping&barcode=MAPPING-&inStock=true&sortBy=price&sortDirection=desc&page=1&pageSize=10
+Authorization: Bearer {{apiToken}}
 Accept: application/json
 
 ### Reject an oversized page (400)
 GET {{hostAddress}}/api/products?pageSize=101
+Authorization: Bearer {{apiToken}}
 Accept: application/problem+json
 
 ### Create a category (201)
 POST {{hostAddress}}/api/categories
+Authorization: Bearer {{apiToken}}
 Content-Type: application/json
 
 {
@@ -27,10 +31,12 @@ Content-Type: application/json
 
 ### List products in a category (200)
 GET {{hostAddress}}/api/products?categoryId={{testCategoryId}}
+Authorization: Bearer {{apiToken}}
 Accept: application/json
 
 ### Receive stock for the test product (200)
 POST {{hostAddress}}/api/products/{{testProductId}}/stock-movements
+Authorization: Bearer {{apiToken}}
 Content-Type: application/json
 
 {
@@ -39,11 +45,13 @@ Content-Type: application/json
 
 ### Read stock history (200)
 GET {{hostAddress}}/api/products/{{testProductId}}/stock-movements?pageSize=10
+Authorization: Bearer {{apiToken}}
 Accept: application/json
 
 ### Reserve stock when creating an order (201)
 # To replay the same order, replace orderKey with a fixed UUID for both requests.
 POST {{hostAddress}}/api/orders
+Authorization: Bearer {{apiToken}}
 Content-Type: application/json
 Idempotency-Key: {{orderKey}}
 
@@ -58,23 +66,28 @@ Idempotency-Key: {{orderKey}}
 
 ### Read an order (200)
 GET {{hostAddress}}/api/orders/{{testOrderId}}
+Authorization: Bearer {{apiToken}}
 Accept: application/json
 
 ### Cancel an order and release the reservation (200)
 POST {{hostAddress}}/api/orders/{{testOrderId}}/cancel
+Authorization: Bearer {{apiToken}}
 
 ### Get a product (200)
 # Set testProductId to the ID returned by the create request.
 GET {{hostAddress}}/api/products/{{testProductId}}
+Authorization: Bearer {{apiToken}}
 Accept: application/json
 
 ### Get a missing product (404)
 # Choose an ID that does not exist in the active database.
 GET {{hostAddress}}/api/products/{{missingProductId}}
+Authorization: Bearer {{apiToken}}
 
 ### Create a product (201 with Location)
 # Run requests that write data only in an authorized test database.
 POST {{hostAddress}}/api/products
+Authorization: Bearer {{apiToken}}
 Content-Type: application/json
 
 {
@@ -87,6 +100,7 @@ Content-Type: application/json
 ### Reject a duplicate barcode (409)
 # Run after the successful create request above.
 POST {{hostAddress}}/api/products
+Authorization: Bearer {{apiToken}}
 Content-Type: application/json
 
 {
@@ -98,6 +112,7 @@ Content-Type: application/json
 
 ### Reject an invalid create request (400)
 POST {{hostAddress}}/api/products
+Authorization: Bearer {{apiToken}}
 Content-Type: application/json
 
 {
@@ -109,6 +124,7 @@ Content-Type: application/json
 
 ### Update the product created for this test (200 with the same ID)
 PUT {{hostAddress}}/api/products/{{testProductId}}
+Authorization: Bearer {{apiToken}}
 Content-Type: application/json
 
 {
@@ -120,6 +136,7 @@ Content-Type: application/json
 
 ### Reject an update with missing stockQuantity (400)
 PUT {{hostAddress}}/api/products/{{testProductId}}
+Authorization: Bearer {{apiToken}}
 Content-Type: application/json
 
 {
@@ -130,6 +147,7 @@ Content-Type: application/json
 
 ### Update a missing product (404)
 PUT {{hostAddress}}/api/products/{{missingProductId}}
+Authorization: Bearer {{apiToken}}
 Content-Type: application/json
 
 {
@@ -141,6 +159,8 @@ Content-Type: application/json
 
 ### Delete the product created for this test (204)
 DELETE {{hostAddress}}/api/products/{{testProductId}}
+Authorization: Bearer {{apiToken}}
 
 ### Delete a missing product (404)
 DELETE {{hostAddress}}/api/products/{{missingProductId}}
+Authorization: Bearer {{apiToken}}

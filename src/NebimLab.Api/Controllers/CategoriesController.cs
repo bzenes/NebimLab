@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NebimLab.Api.Data;
 using NebimLab.Api.DTOs.Products;
 using NebimLab.Api.Models;
+using NebimLab.Api.Security;
 
 namespace NebimLab.Api.Controllers;
 
@@ -11,6 +13,7 @@ namespace NebimLab.Api.Controllers;
 public sealed class CategoriesController(AppDbContext context) : ControllerBase
 {
     [HttpGet("{id:int}")]
+    [Authorize(Policy = ApiSecurity.CatalogRead)]
     public async Task<ActionResult<CategoryDto>> GetById(int id, CancellationToken cancellationToken)
     {
         var category = await context.Categories.AsNoTracking()
@@ -26,6 +29,7 @@ public sealed class CategoriesController(AppDbContext context) : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = ApiSecurity.CatalogWrite)]
     public async Task<ActionResult<CategoryDto>> Create(CreateCategoryDto request, CancellationToken cancellationToken)
     {
         var category = new Category { Name = request.Name.Trim() };
