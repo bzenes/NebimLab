@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using NebimLab.Api.Models;
+using NebimLab.Api.Infrastructure.Messaging;
 using NebimLab.Domain.Orders;
 
 namespace NebimLab.Api.Data;
@@ -17,6 +18,8 @@ public class AppDbContext : DbContext
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderOutboxMessage> OrderOutboxMessages => Set<OrderOutboxMessage>();
+    public DbSet<ProcessedOrderReservation> ProcessedOrderReservations => Set<ProcessedOrderReservation>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -74,5 +77,16 @@ public class AppDbContext : DbContext
         orderItem.HasOne<Product>().WithMany().HasForeignKey(item => item.ProductId)
             .OnDelete(DeleteBehavior.Restrict);
         orderItem.Property(item => item.UnitPrice).HasPrecision(18, 2);
+
+        var outbox = modelBuilder.Entity<OrderOutboxMessage>();
+        outbox.Property(item => item.Id).ValueGeneratedNever();
+        outbox.HasOne(item => item.Order).WithMany().HasForeignKey(item => item.OrderId)
+            .OnDelete(DeleteBehavior.Restrict);
+        outbox.HasIndex(item => item.OrderId).IsUnique();
+        outbox.HasIndex(item => new { item.NextAttemptAtUtc, item.Id }).HasFilter("[PublishedAtUtc] IS NULL");
+
+        var receipt = modelBuilder.Entity<ProcessedOrderReservation>();
+        receipt.HasKey(item => item.EventId);
+        receipt.Property(item => item.EventId).ValueGeneratedNever();
     }
 }

@@ -7,6 +7,8 @@ public interface IOrderStore
     Task<Order?> FindByKeyAsync(Guid key, CancellationToken cancellationToken);
     Task<Order?> FindByIdAsync(long id, CancellationToken cancellationToken);
     Task<Order?> FindForUpdateAsync(long id, CancellationToken cancellationToken);
+    Task<IReadOnlyList<long>> FindExpiredIdsAsync(
+        DateTime cutoffUtc, long afterId, int limit, CancellationToken cancellationToken);
     Task<IReadOnlyDictionary<int, IOrderStock>> LoadStockAsync(
         IReadOnlyCollection<int> productIds, CancellationToken cancellationToken);
     void Add(Order order);

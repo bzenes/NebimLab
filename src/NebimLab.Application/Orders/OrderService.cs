@@ -84,6 +84,27 @@ public sealed class OrderService(IOrderStore store, TimeProvider clock)
             return order;
         }
 
+        await SaveStatusChangeAsync(order, target, now, cancellationToken);
+        return order;
+    }
+
+    public async Task<bool> TryExpireAsync(long id, CancellationToken cancellationToken)
+    {
+        var order = await store.FindForUpdateAsync(id, cancellationToken);
+        var now = clock.GetUtcNow().UtcDateTime;
+        if (order is null || order.Status != OrderStatus.Reserved || order.ExpiresAtUtc > now)
+        {
+            return false;
+        }
+
+        order.ChangeStatus(OrderStatus.Cancelled, now);
+        await SaveStatusChangeAsync(order, OrderStatus.Cancelled, now, cancellationToken);
+        return true;
+    }
+
+    private async Task SaveStatusChangeAsync(
+        Order order, OrderStatus target, DateTime now, CancellationToken cancellationToken)
+    {
         var products = await store.LoadStockAsync(order.Items.Select(item => item.ProductId).ToArray(), cancellationToken);
         var lines = order.Items.OrderBy(item => item.ProductId).ToArray();
         if (lines.Any(line => !products.TryGetValue(line.ProductId, out var product)
@@ -106,7 +127,6 @@ public sealed class OrderService(IOrderStore store, TimeProvider clock)
         }
 
         await store.SaveChangesAsync(cancellationToken);
-        return order;
     }
 
     private static (Order Order, bool Created) Replay(Order order, OrderLine[] lines)

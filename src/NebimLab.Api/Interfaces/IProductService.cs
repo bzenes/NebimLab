@@ -8,7 +8,7 @@ public interface IProductService
 {
     Task<ProductPage> GetPageAsync(ProductListQuery query, CancellationToken cancellationToken);
 
-    Task<Product?> GetByIdAsync(int id);
+    Task<ProductResponseDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
 
     Task<Product> CreateAsync(Product product);
 

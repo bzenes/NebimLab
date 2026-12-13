@@ -1,12 +1,17 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.RateLimiting;
 using NebimLab.Api.Data;
+using NebimLab.Api.Deployment;
 using NebimLab.Api.DTOs.Products;
 using NebimLab.Api.DTOs.Orders;
 using NebimLab.Api.Errors;
 using NebimLab.Api.Interfaces;
+using NebimLab.Api.Infrastructure.Caching;
+using NebimLab.Api.Infrastructure.Messaging;
 using NebimLab.Api.Infrastructure.Orders;
+using NebimLab.Api.Infrastructure.SupplierCatalog;
 using NebimLab.Api.Services;
 using NebimLab.Api.Security;
 using NebimLab.Api.Observability;
@@ -17,6 +22,11 @@ using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
+if (builder.Configuration["Deployment:SecretsPath"] is { Length: > 0 } secretsPath)
+{
+    builder.Configuration.AddKeyPerFile(Path.GetFullPath(secretsPath), optional: false);
+}
+
 builder.Logging.AddJsonConsole(options =>
 {
     options.UseUtcTimestamp = true;
@@ -26,6 +36,28 @@ builder.Logging.AddJsonConsole(options =>
 // Servis kayıtları
 builder.Services.AddControllers();
 builder.AddApiSecurity();
+if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddSingleton<LocalPanelAccounts>();
+    builder.Services.AddAntiforgery(options =>
+    {
+        options.HeaderName = LocalPanelAccess.AntiforgeryHeader;
+        options.Cookie.Name = "NebimLab.Panel.Csrf";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Strict;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+    });
+    builder.Services.AddRateLimiter(options =>
+    {
+        options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+        options.AddFixedWindowLimiter(LocalPanelAccess.LoginLimiter, limiter =>
+        {
+            limiter.PermitLimit = 8;
+            limiter.Window = TimeSpan.FromMinutes(1);
+            limiter.QueueLimit = 0;
+        });
+    });
+}
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddHealthChecks().AddCheck<DatabaseReadinessCheck>(
@@ -51,9 +83,30 @@ builder.Services.AddSwaggerGen(options =>
     });
 });
 
-builder.Services.AddScoped<IProductService, ProductService>(); 
+builder.Services.AddScoped<IProductService, ProductService>();
+builder.Services.AddSingleton<ProductDetailCache>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<IOrderStore, EfOrderStore>();
+builder.Services.AddHostedService<ReservationExpiryWorker>();
+builder.Services.Configure<OrderMessagingOptions>(builder.Configuration.GetSection("OrderMessaging"));
+builder.Services.AddSingleton<RabbitOrderBroker>();
+builder.Services.AddSingleton<IOrderEventPublisher, RabbitOrderPublisher>();
+builder.Services.AddScoped<OrderOutboxDispatcher>();
+builder.Services.AddScoped<OrderReservationInbox>();
+builder.Services.AddHostedService<OrderOutboxWorker>();
+builder.Services.AddHostedService<RabbitOrderConsumer>();
+builder.Services.AddScoped<SupplierCatalogImporter>();
+builder.Services.AddHttpClient(SupplierCatalogClient.ClientName, client =>
+    {
+        client.Timeout = Timeout.InfiniteTimeSpan;
+        client.MaxResponseContentBufferSize = 256 * 1024;
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        UseCookies = false
+    })
+    .AddTypedClient<SupplierCatalogClient>();
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"))
         .ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.SaveChangesFailed))
@@ -67,18 +120,54 @@ app.UseExceptionHandler();
 app.UseStatusCodePages(context => RequestProblems.WriteAsync(
     context.HttpContext, context.HttpContext.Response.StatusCode));
 
-if (app.Environment.IsDevelopment())
+var exposesApi = DeploymentRoles.Read(app.Configuration) != DeploymentRole.Worker;
+var hasLocalPanel = exposesApi && app.Environment.IsDevelopment();
+if (hasLocalPanel)
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+    app.MapLocalPanel();
+    app.UseWhen(context => context.Request.Path.StartsWithSegments("/panel") ||
+        context.Request.Path.StartsWithSegments("/api/panel"), panel =>
+    {
+        panel.Use(async (context, next) =>
+        {
+            if (!LocalPanelAccess.IsLoopback(context))
+            {
+                await RequestProblems.WriteAsync(context, StatusCodes.Status404NotFound);
+                return;
+            }
+
+            context.Response.Headers.ContentSecurityPolicy =
+                "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+            context.Response.Headers.CacheControl = "no-store";
+            await next(context);
+        });
+        panel.UseDefaultFiles();
+        panel.UseStaticFiles();
+    });
 }
 
-app.UseHttpsRedirection();
+if (app.Configuration.GetValue("Deployment:HttpsRedirection", true))
+{
+    app.UseHttpsRedirection();
+}
 
-app.UseAuthentication();
-app.UseAuthorization();
-
-app.MapControllers();
+if (exposesApi)
+{
+    app.UseAuthentication();
+    if (hasLocalPanel)
+    {
+        app.UseRateLimiter();
+        app.Use(LocalPanelEndpoints.ProtectWritesAsync);
+    }
+    app.UseAuthorization();
+    app.MapControllers();
+}
+else
+{
+    app.MapFallback("{**path}", () => Results.NotFound()).AllowAnonymous();
+}
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
 app.MapHealthChecks("/health/ready", new HealthCheckOptions
 {

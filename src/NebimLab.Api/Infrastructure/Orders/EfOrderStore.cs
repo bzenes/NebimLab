@@ -1,12 +1,16 @@
 using Microsoft.EntityFrameworkCore;
 using NebimLab.Api.Data;
+using Microsoft.Extensions.Options;
+using NebimLab.Api.Infrastructure.Caching;
+using NebimLab.Api.Infrastructure.Messaging;
 using NebimLab.Api.Models;
 using NebimLab.Application.Orders;
 using NebimLab.Domain.Orders;
 
 namespace NebimLab.Api.Infrastructure.Orders;
 
-public sealed class EfOrderStore(AppDbContext context) : IOrderStore
+public sealed class EfOrderStore(AppDbContext context, ProductDetailCache? cache = null,
+    IOptions<OrderMessagingOptions>? messaging = null) : IOrderStore
 {
     public Task<Order?> FindByKeyAsync(Guid key, CancellationToken cancellationToken) =>
         Orders.AsNoTracking().SingleOrDefaultAsync(item => item.IdempotencyKey == key, cancellationToken);
@@ -17,6 +21,15 @@ public sealed class EfOrderStore(AppDbContext context) : IOrderStore
     public Task<Order?> FindForUpdateAsync(long id, CancellationToken cancellationToken) =>
         Orders.SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyList<long>> FindExpiredIdsAsync(
+        DateTime cutoffUtc, long afterId, int limit, CancellationToken cancellationToken) =>
+        await context.Orders
+            .Where(order => order.Id > afterId && order.Status == OrderStatus.Reserved && order.ExpiresAtUtc <= cutoffUtc)
+            .OrderBy(order => order.Id)
+            .Select(order => order.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
     private IQueryable<Order> Orders => context.Orders.Include(item => item.Items);
 
     public async Task<IReadOnlyDictionary<int, IOrderStock>> LoadStockAsync(
@@ -24,10 +37,21 @@ public sealed class EfOrderStore(AppDbContext context) : IOrderStore
         await context.Products.Where(product => productIds.Contains(product.Id))
             .ToDictionaryAsync(product => product.Id, product => (IOrderStock)new TrackedStock(product), cancellationToken);
 
-    public void Add(Order order) => context.Orders.Add(order);
+    public void Add(Order order)
+    {
+        context.Orders.Add(order);
+        if (messaging?.Value.Enabled == true)
+        {
+            context.OrderOutboxMessages.Add(new OrderOutboxMessage(order));
+        }
+    }
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken)
     {
+        var changedProducts = cache?.IsEnabled == true
+            ? context.ChangeTracker.Entries<Product>().Where(entry => entry.State == EntityState.Modified)
+                .Select(entry => entry.Entity.Id).ToArray()
+            : [];
         try
         {
             await context.SaveChangesAsync(cancellationToken);
@@ -37,6 +61,11 @@ public sealed class EfOrderStore(AppDbContext context) : IOrderStore
             // A retry lookup must start after the failed unit of work was rolled back.
             context.ChangeTracker.Clear();
             throw new OrderWriteException(exception is DbUpdateConcurrencyException, exception);
+        }
+
+        if (changedProducts.Length > 0)
+        {
+            await cache!.InvalidateAsync(changedProducts);
         }
     }
 

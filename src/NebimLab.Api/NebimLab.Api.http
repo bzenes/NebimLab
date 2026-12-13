@@ -1,9 +1,14 @@
-@hostAddress = https://localhost:7280
+@hostAddress = http://localhost:5209
 @testProductId = replace-with-created-id
 @missingProductId = -1
 @testCategoryId = replace-with-created-category-id
 @testOrderId = replace-with-created-order-id
 @orderKey = {{$guid}}
+
+### Import the supplier catalog into an isolated database (200, Admin)
+POST {{hostAddress}}/api/integrations/supplier-catalog/import
+Authorization: Bearer {{apiToken}}
+Accept: application/json
 
 ### List products (200)
 GET {{hostAddress}}/api/products

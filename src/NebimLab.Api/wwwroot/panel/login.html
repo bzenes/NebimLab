@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Oturum aç · NebimLab</title>
+    <link rel="stylesheet" href="/panel/catalog.css">
+    <link rel="stylesheet" href="/panel/login.css">
+    <script type="module" src="/panel/login.js"></script>
+</head>
+<body class="login-page">
+    <main class="login-layout">
+        <section class="login-brand" aria-label="NebimLab">
+            <div class="brand">
+                <span class="brand-mark" aria-hidden="true">N</span>
+                <span>NebimLab</span>
+            </div>
+            <div class="brand-description">
+                <p>Yerel yönetim paneli</p>
+                <span>Ürün ve stok yönetimi</span>
+            </div>
+        </section>
+
+        <section class="login-card" aria-labelledby="login-title">
+            <header class="login-heading">
+                <h1 id="login-title">Oturum aç</h1>
+                <p id="login-caption">NebimLab hesabınla panele eriş.</p>
+            </header>
+            <form id="login-form" method="post">
+                <label for="user-name">Kullanıcı adı</label>
+                <input id="user-name" maxlength="40" autocomplete="username" autocapitalize="none"
+                       spellcheck="false" required disabled>
+                <label for="password">Parola</label>
+                <div class="password-control">
+                    <input id="password" type="password" maxlength="128" autocomplete="current-password" required disabled>
+                    <button type="button" class="reveal" id="reveal-password" aria-controls="password" aria-pressed="false">Göster</button>
+                </div>
+                <p id="password-hint" class="password-hint" hidden>En az 12 karakter kullan.</p>
+                <p id="login-feedback" class="login-feedback" role="status" hidden></p>
+                <button type="submit" id="login-submit" class="login-submit" disabled>Giriş yap</button>
+            </form>
+            <p class="local-notice">Bu oturum yalnızca bu bilgisayarda kullanılır.</p>
+        </section>
+    </main>
+</body>
+</html>

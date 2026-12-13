@@ -1,0 +1,55 @@
+body.login-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    place-items: center;
+    background: #eaf0f0;
+    padding: clamp(.85rem, 4vw, 3rem);
+}
+
+.login-layout {
+    max-width: 54rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    min-height: 29rem;
+    padding: 0;
+    background: var(--surface);
+    border: 1px solid #cbd8db;
+    border-radius: 1.2rem;
+    overflow: hidden;
+    box-shadow: 0 26px 70px #15364524;
+}
+
+.login-brand {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    align-items: end;
+    padding: 2.1rem;
+    color: #f2fffa;
+    background:
+        radial-gradient(ellipse at 110% 15%, #2a6460 0%, transparent 65%),
+        linear-gradient(155deg, #122b3c, #113b3a 72%, #114744);
+}
+
+.login-brand .brand { padding: 0; }
+.brand-description p { margin: 1rem 0 .55rem; font-size: clamp(1.9rem, 3.8vw, 3rem); font-weight: 700; line-height: 1.04; letter-spacing: -.05em; }
+.brand-description span { color: #c0dcd5; font-size: .93rem; }
+
+.login-card { padding: clamp(1.45rem, 4.5vw, 3rem); align-self: center; }
+.login-heading h1 { font-size: clamp(1.75rem, 4vw, 2.45rem); line-height: 1.1; }
+.login-heading p { color: var(--muted); margin: .65rem 0 1.55rem; }
+.login-card label { margin: .95rem 0 .38rem; }
+.login-card input { width: 100%; min-height: 2.8rem; }
+.password-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; }
+.reveal { background: #f4f8f8; border-color: #cad8db; color: var(--accent); }
+.login-submit { margin-top: 1.2rem; width: 100%; min-height: 2.9rem; }
+.password-hint, .local-notice { color: var(--muted); font-size: .84rem; }
+.local-notice { margin: 1.3rem 0 0; }
+.login-feedback { margin: .85rem 0 0; color: #15524c; padding: .65rem .75rem; border-radius: .4rem; background: #edf6f4; }
+.login-feedback[data-error="true"] { color: #942a24; background: #fff0ef; }
+
+@media (max-width: 660px) {
+    .login-layout { grid-template-columns: 1fr; min-height: 0; }
+    .login-brand { padding: 1.25rem 1.45rem; }
+    .brand-description p { font-size: 1.4rem; margin: .65rem 0 .2rem; }
+    .brand-description span { font-size: .8rem; }
+}

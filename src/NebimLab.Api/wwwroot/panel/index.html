@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ürün kataloğu · NebimLab</title>
+    <link rel="stylesheet" href="/panel/catalog.css">
+    <script type="module" src="/panel/catalog.js"></script>
+</head>
+<body class="checking-session">
+    <a class="skip-link" href="#main">İçeriğe geç</a>
+    <aside class="sidebar">
+        <a class="brand" href="/panel/" aria-label="NebimLab ürün kataloğu">
+            <span class="brand-mark" aria-hidden="true">N</span>
+            <span>NebimLab</span>
+        </a>
+        <nav aria-label="Ana menü">
+            <a class="nav-active" href="/panel/" aria-current="page">Ürün kataloğu</a>
+            <a href="/swagger">API belgeleri <span aria-hidden="true">↗</span></a>
+        </nav>
+    </aside>
+
+    <main id="main">
+        <header class="main-header">
+            <h1>Ürün kataloğu</h1>
+            <div class="header-actions">
+                <p class="connection-status" id="connection-status">Oturum kapalı</p>
+                <button type="button" id="logout" class="secondary">Çıkış yap</button>
+                <button type="button" id="new-product" hidden><span aria-hidden="true">+</span> Yeni ürün</button>
+            </div>
+        </header>
+        <p class="feedback-banner" id="catalog-feedback" role="status" hidden></p>
+
+        <section class="catalog" aria-label="Ürün listesi">
+            <form class="filters" id="filters">
+                <div>
+                    <label for="name-filter">Ürün adı</label>
+                    <input id="name-filter" type="search" name="name" maxlength="150" placeholder="Ürün adında ara">
+                </div>
+                <div>
+                    <label for="barcode-filter">Barkod</label>
+                    <input id="barcode-filter" type="search" name="barcode" maxlength="50" placeholder="Barkodla başlayan">
+                </div>
+                <div>
+                    <label for="stock-filter">Stok</label>
+                    <select id="stock-filter" name="inStock">
+                        <option value="">Tümü</option>
+                        <option value="true">Stokta var</option>
+                        <option value="false">Stokta yok</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="sort-field">Sıralama</label>
+                    <select id="sort-field" name="sortBy">
+                        <option value="id">Kayıt numarası</option>
+                        <option value="name">Ürün adı</option>
+                        <option value="barcode">Barkod</option>
+                        <option value="price">Birim fiyat</option>
+                        <option value="stockQuantity">Stok</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="sort-direction">Yön</label>
+                    <select id="sort-direction" name="sortDirection">
+                        <option value="asc">Artan</option>
+                        <option value="desc">Azalan</option>
+                    </select>
+                </div>
+                <div class="filter-actions">
+                    <button class="secondary" type="button" id="reset-filters">Temizle</button>
+                    <button type="submit">Uygula</button>
+                </div>
+            </form>
+            <div class="table-scroll" role="region" aria-label="Ürün tablosu" tabindex="0">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Ürün</th>
+                            <th scope="col">Barkod</th>
+                            <th scope="col" class="numeric">Birim fiyat</th>
+                            <th scope="col" class="numeric">Stok</th>
+                            <th scope="col" class="numeric">Kategori</th>
+                            <th scope="col" class="row-actions" id="actions-heading" hidden>İşlem</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rows"></tbody>
+                </table>
+            </div>
+            <div class="table-status" role="status" id="table-status">Ürünler yükleniyor…</div>
+            <footer class="pagination" aria-label="Sayfalama">
+                <span id="results" aria-live="polite">—</span>
+                <div>
+                    <label for="page-size">Sayfa boyutu</label>
+                    <select id="page-size">
+                        <option value="10">10</option>
+                        <option value="20" selected>20</option>
+                        <option value="50">50</option>
+                    </select>
+                    <button class="secondary" id="previous" type="button" disabled>Önceki</button>
+                    <button class="secondary" id="next" type="button" disabled>Sonraki</button>
+                </div>
+            </footer>
+        </section>
+    </main>
+
+    <dialog class="product-dialog" id="product-dialog" aria-labelledby="editor-title">
+        <header class="dialog-header">
+            <div>
+                <h2 id="editor-title">Yeni ürün</h2>
+                <p id="editor-context" hidden></p>
+            </div>
+            <button type="button" class="secondary close-dialog" id="close-editor" aria-label="Formu kapat">×</button>
+        </header>
+        <form id="product-form" method="dialog">
+            <div class="product-fields">
+                <p class="editor-feedback" id="editor-feedback" role="status" hidden></p>
+                <div class="editor-field full">
+                    <label for="product-name">Ürün adı</label>
+                    <input id="product-name" name="name" maxlength="150" required aria-describedby="name-error">
+                    <small id="name-error" class="field-error" hidden></small>
+                </div>
+                <div class="editor-field">
+                    <label for="product-barcode">Barkod</label>
+                    <input id="product-barcode" name="barcode" maxlength="50" required aria-describedby="barcode-error">
+                    <small id="barcode-error" class="field-error" hidden></small>
+                </div>
+                <div class="editor-field">
+                    <label for="product-price">Birim fiyat</label>
+                    <input id="product-price" name="price" type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?"
+                           placeholder="0,00" maxlength="12" required aria-describedby="price-error">
+                    <small id="price-error" class="field-error" hidden></small>
+                </div>
+                <div class="editor-field">
+                    <label for="product-stock">Stok miktarı</label>
+                    <input id="product-stock" name="stockQuantity" type="number" min="0" max="2147483647" step="1"
+                           value="0" required aria-describedby="stock-error">
+                    <small id="stock-error" class="field-error" hidden></small>
+                </div>
+                <div class="editor-field">
+                    <label for="product-category">Kategori kimliği</label>
+                    <input id="product-category" name="categoryId" type="number" min="1" max="2147483647" step="1"
+                           placeholder="İsteğe bağlı" aria-describedby="category-error">
+                    <small id="category-error" class="field-error" hidden></small>
+                </div>
+            </div>
+            <footer class="dialog-actions">
+                <button type="button" class="secondary" id="cancel-editor">Vazgeç</button>
+                <button type="submit" id="save-product">Ürünü ekle</button>
+            </footer>
+        </form>
+    </dialog>
+</body>
+</html>

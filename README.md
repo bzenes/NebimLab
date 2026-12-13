@@ -1,6 +1,8 @@
 # NebimLab
 
-NebimLab, ürün kataloğu, stok hareketleri, sipariş ve stok rezervasyonunu yöneten bir .NET 10 Web API uygulamasıdır. Nebim V3 entegrasyonu yol haritasındadır.
+NebimLab, ürün kataloğu, stok hareketleri, sipariş ve stok rezervasyonunu yöneten bir .NET 10 Web API uygulamasıdır. REST üzerinden tedarikçi kataloğu aktarımı yapar. Nebim V3 entegrasyonu yol haritasındadır.
+
+Uygulama yerel bilgisayarda çalıştırılır. GitHub Actions kaynak kodun derleme ve test doğrulamasını yapar.
 
 ## Proje yapısı
 
@@ -16,14 +18,20 @@ SDK hedefi .NET 10'dur. Windows üzerinde yerel SQL Server geliştirme bağlant�
 ```powershell
 dotnet build NebimLab.sln
 dotnet test NebimLab.sln
-dotnet run --project src/NebimLab.Api --launch-profile https
+dotnet run --project src/NebimLab.Api --launch-profile http
 ```
 
-Swagger UI, Development ortamında `/swagger` yolundadır. Ürün CRUD ve hata yanıtı örnekleri [NebimLab.Api.http](src/NebimLab.Api/NebimLab.Api.http) dosyasındadır. Örnek yazma isteklerini yetkilendirilmiş bir test veritabanında çalıştırın.
+Visual Studio'da `NebimLab.Api` başlangıç projesini ve `http` başlatma profilini seçebilirsiniz. Swagger UI Development ortamında [localhost:5209/swagger](http://localhost:5209/swagger) adresindedir. Ürün CRUD ve hata yanıtı örnekleri [NebimLab.Api.http](src/NebimLab.Api/NebimLab.Api.http) dosyasındadır. Örnek yazma isteklerini yetkilendirilmiş bir test veritabanında çalıştırın.
+
+[Yerel ürün paneli](http://127.0.0.1:5209/panel/) kullanıcı adı ve parolayla açılır. Panel ürün adı ve barkod araması, stok filtresi, sıralama ve sayfalama sunar. Oturumu kapatmak için üst bölümdeki **Çıkış yap** düğmesini kullanın.
+
+Panelde ürün ekleme ve düzenleme, `Admin` rolüne açıktır. Düzenleme formu ürünü API'den yeniden okur. Yerel fiyat girişinde ondalık ayırıcı olarak virgül veya nokta kullanılabilir. API doğrulama hataları formda gösterilir.
+
+İlk yönetici hesabı için kurulum modu açık olmalıdır. Uygulamayı ilk kez kendiniz başlatıyorsanız PowerShell'de `$env:LocalPanel__AllowSetup = 'true'` ayarını yapın, API'yi başlatın ve panelde kullanıcı adı ile en az 12 karakterli bir parola belirleyin. İlk hesap oluşturulunca kurulum kapanır. Hesabın parola özeti yerel kullanıcı profilindeki `NebimLab/panel-accounts.json` dosyasında tutulur. Sonraki çalıştırmalarda kurulum ayarı gerekmez.
 
 ## Kimlik doğrulama
 
-API, JWT Bearer erişim token'ı bekler. Geçerli kimliği olmayan istekler `401`, gerekli rolü bulunmayan kimlikler `403` alır. İki hata da `ProblemDetails` biçimindedir.
+Swagger ve bağımsız API istemcileri JWT Bearer kullanır. Development ortamındaki yerel panel, tarayıcı oturumu için HttpOnly çerezi kullanır. İki erişim yolu da aynı rol politikalarına bağlıdır. Geçerli kimliği olmayan istekler `401`, gerekli rolü bulunmayan kimlikler `403` alır.
 
 | İşlem | Roller |
 |---|---|
@@ -55,7 +63,7 @@ Dağıtımda `Authentication__Schemes__Bearer__Authority` ve `Authentication__Sc
 - JSON istek logları HTTP metodu, rota şablonu, durum kodu, süre ve trace kimliğini içerir. Yanıttaki `X-Trace-Id` ile ilgili kayıt bulunabilir.
 - ASP.NET Core'un `Microsoft.AspNetCore.Hosting` meter'ı `http.server.request.duration` ölçümünü yayımlar. Durum koduna göre istek sayısı ve hata oranı bu ölçümden çıkarılabilir. Yerel inceleme için `dotnet-counters monitor --process-id <pid> --counters Microsoft.AspNetCore.Hosting` kullanılabilir.
 
-GitHub Actions, `main` dalına push ve bu dala açılan pull request'lerde .NET 10 ile restore, Release derleme ve izole testleri çalıştırır. İş akışı geliştirme SQL Server'ına veya gizli yapılandırmaya ihtiyaç duymaz. [.github/workflows/ci.yml](.github/workflows/ci.yml)
+GitHub Actions, `main` dalına push ve bu dala açılan pull request'lerde .NET 10 ile restore, Release derleme ve izole testleri çalıştırır. Entegrasyon testleri iş akışına özel Redis ve RabbitMQ servislerini kullanır. İş akışı geliştirme SQL Server'ına veya gizli yapılandırmaya ihtiyaç duymaz. [.github/workflows/ci.yml](.github/workflows/ci.yml)
 
 ## Ürün listeleme
 
@@ -72,6 +80,16 @@ GitHub Actions, `main` dalına push ve bu dala açılan pull request'lerde .NET 
 
 Filtreler birlikte uygulanır. Metin karşılaştırmaları veritabanının kurallarını izler. Yanıt gövdesi ürün dizisidir. `X-Page`, `X-Page-Size` ve `X-Total-Count` başlıkları sayfa bilgisini ve filtrelenmiş toplam kayıt sayısını verir. Eşleşme yoksa veya sayfa toplamın dışındaysa `200` ve boş dizi döner. Geçersiz sorgu parametreleri `400 ProblemDetails` döndürür.
 
+## Ürün detayı önbelleği
+
+`GET /api/products/{id}` isteği, Redis etkinse ürün detayını önce önbellekten okur. Önbellekte bulunmayan detay SQL Server'dan okunur ve en fazla 15 saniye Redis'te tutulur. Ürün güncelleme, arşivleme, stok hareketi ve sipariş kaynaklı değişiklikler kaydedildikten sonra ilgili anahtar silinir. Önceki bir okuma hâlâ devam ediyorsa Redis'in koşullu yazımı silinen anahtarın eski verilerle yeniden doldurulmasını önler.
+
+Önbelleği etkinleştirmek için Redis 8.4 veya üstü kullanın ve API başlatılırken `ConnectionStrings__Redis` ile `ProductCache__KeyPrefix` değerlerini sağlayın. Örneğin izole bir yerel Redis için bağlantı `127.0.0.1:6379`, önek `nebimlab-local` olabilir. Aynı veritabanını kullanan API örnekleri aynı öneki, farklı ortamlar ayrı önekleri kullanır. Bağlantı değeri gizli bilgi içeriyorsa güvenli yapılandırmada saklayın.
+
+Redis yoksa veya yanıt vermezse API veritabanına gider. Veritabanı ve Redis ayrı sistemlerdir. Başarısız anahtar silme işleminin ardından eski bir önbellek girdisi TTL sonuna kadar görülebilir. Kesin güncellik gereken ortamlarda önbellek kapalı bırakılabilir. Sipariş ve stok işlemleri her zaman veritabanındaki bakiyeyi kullanır. `NebimLab.ProductCache` meter'ı isabet, kaçırma, geri dönüş ve Redis hata sayaçlarını yayımlar.
+
+Yerel entegrasyon testi için `NebimLab_TestRedis` ortam değişkenini izole Redis adresine ayarlayıp `dotnet test NebimLab.sln` çalıştırın. Test bu adres ayarlanmadığında atlanır.
+
 ## Kategoriler ve stok hareketleri
 
 - `POST /api/categories` kategoriyi oluşturur, `GET /api/categories/{id}` ayrıntısını döndürür. Ürün oluşturma ve PUT gövdesinde `categoryId` isteğe bağlıdır. PUT tam güncellemedir ve alan eksikse veya `null` ise kategori bağlantısını kaldırır. Ürün listesi `categoryId` ile filtrelenebilir.
@@ -86,7 +104,55 @@ Filtreler birlikte uygulanır. Metin karşılaştırmaları veritabanının kura
 - `POST /api/orders` en fazla 50 farklı ürün içeren bir sipariş alır. Her kalemde `productId` ve pozitif `quantity`, istek başlığında boş olmayan bir UUID biçiminde `Idempotency-Key` gönderilir. İlk istek `201`, aynı anahtar ve kalemlerle tekrar `200`, aynı anahtarla değişen içerik `409` döndürür.
 - `GET /api/orders/{id}` siparişi ve sipariş anındaki birim fiyatları gösterir.
 - `POST /api/orders/{id}/cancel` rezervasyonu serbest bırakır. `POST /api/orders/{id}/fulfill` rezervasyonu tamamlar. Tekrarlanan aynı durum komutu stokta ikinci bir değişiklik yapmaz. Tamamlanan ve iptal edilen siparişler arasında geçiş yapılamaz.
-- Rezervasyon 15 dakika içinde tamamlanabilir. Süre dolduğunda sipariş tamamlanamaz ve stok iptal ile serbest bırakılabilir. Otomatik serbest bırakma arka plan işleri aşamasında eklenecek.
+- Rezervasyon 15 dakika içinde tamamlanabilir. Süre dolduğunda sipariş tamamlanamaz. İptal çağrısı veya etkinleştirilen arka plan görevi rezervasyonu serbest bırakır.
 - Ürünlerde `stockQuantity` kullanılabilir stoktur. Rezervasyon kullanılabilir stoğu azaltır, iptal geri ekler, tamamlama ayrılmış stoğu tüketir. Aktif rezervasyonu olan ürün arşivlenemez.
 
 `AddOrdersAndStockReservations` migration'ı geliştirme veritabanına uygulandı. Sipariş uç noktaları yerel Swagger üzerinden denenebilir.
+
+### Sipariş olayları
+
+Mesajlaşma etkin olduğunda yeni rezervasyon, stok hareketi ve `order.reserved.v1` olayı birlikte kaydedilir. Olayın `eventId`, `orderId` ve `occurredAtUtc` alanları vardır. Aynı idempotency anahtarının tekrar gönderilmesi ikinci olay oluşturmaz. Daha önce oluşturulan siparişler için geriye dönük yayın yapılmaz.
+
+Yayıncı, `OrderOutboxMessages` tablosundaki bekleyen olayları geçici olarak sahiplenir. RabbitMQ onayından sonra `PublishedAtUtc` doldurulur. Bağlantı kesilirse olay sonraki denemeyi bekler. Onay ile SQL güncellemesi arasında süreç kapanırsa olay aynı kimlikle tekrar gönderilebilir. Tüketici, `ProcessedOrderReservations` tablosundaki benzersiz olay kimliğiyle tekrarları ayıklar ve kayıttan sonra RabbitMQ’ya teslim onayı verir.
+
+Bozuk mesajlar `<önek>.order.reserved.v1.dead` kuyruğuna yönlendirilir. Tüketici geçici yazım hatasında mesajı yeniden kuyruğa alır. Quorum kuyruğunun teslim sınırı aşıldığında mesaj dead-letter kuyruğuna taşınır. Dead-letter aktarımı da broker onayı kullanır.
+
+Mesajlaşma varsayılan olarak kapalı. `AddOrderMessaging` migration'ı geliştirme SQL Server'ına doğrulanmış yedek sonrasında uygulandı. `OrderMessaging__Enabled=true` ve `ConnectionStrings__RabbitMq` ile özellik etkinleştirilir. `OrderMessaging__QueuePrefix` ayarı aynı broker üzerinde ortamları ayırır ve varsayılanı `nebimlab` değeridir. RabbitMQ bağlantı bilgisini güvenli yapılandırmada saklayın.
+
+Yerel RabbitMQ entegrasyon testi için `NebimLab_TestRabbitMq` değişkenini izole broker adresine ayarlayın. Bu değişken yoksa yalnızca gerçek broker testi atlanır. SQLite ile yapılan transaction ve yeniden deneme testleri çalışmaya devam eder.
+
+### Süresi dolan rezervasyonların otomatik serbest bırakılması
+
+Arka plan görevi varsayılan olarak kapalıdır. Otomatik serbest bırakmayı açmak için API'yi başlatmadan önce `ReservationExpiry__Enabled=true` ayarlayın. Görev açılışta bir tarama yapar ve her taramadan sonra 30 saniye bekler. Açılış taraması daha önce süresi dolmuş rezervasyonları da kapsar.
+
+Görev, süresi dolmuş siparişleri 100 kimliklik sayfalarla bulur. Her siparişi ayrı bir DI scope’unda tekrar okur. Stok bakiyesi, stok hareketi ve siparişin `Cancelled` durumu birlikte kaydedilir. Elle iptal ve otomatik serbest bırakma aynı stok hareketi türünü kullanır. Otomatik işlemin sipariş kimliği ayrıca uygulama loguna yazılır.
+
+## Tedarikçi kataloğu aktarımı
+
+`POST /api/integrations/supplier-catalog/import` gövde gerektirmez ve `Admin` rolü ister. Adaptör, `SupplierCatalog__BaseAddress` altında `products.json` dosyasını GET ile okur. [Örnek sağlayıcı yanıtı](tools/supplier-catalog/products.json)
+
+Geçerli ürünler sıfır stokla tek transaction içinde eklenir. Aktif katalogda bulunan barkodlar atlanır. Yanıt `200 OK` ve `created` ile `skipped` sayılarını içerir. Aynı katalog tekrar işlendiğinde aynı aktif barkodlar yeniden eklenmez. Eşzamanlı bir yazım barkod çakışması oluşturursa aktarım geri alınır ve `409` döner.
+
+Yanıt en fazla 256 KiB ve 100 kayıt olabilir. Geçici bağlantı veya HTTP hatalarında GET en fazla üç defa denenir. `SupplierCatalog__TimeoutSeconds` tüm HTTP denemeleri ve JSON okuma için ortak süreyi belirler. Varsayılan 5 saniye, aralık 1–30 saniyedir. Geçersiz sağlayıcı yanıtı `502`, eksik veya geçersiz adres `503`, süre aşımı `504` döner.
+
+Yerel simülasyon için çözüm kökünde örnek dosyayı sunun.
+
+```powershell
+python -m http.server 5092 --bind 127.0.0.1 --directory tools/supplier-catalog
+```
+
+Ayrı bir terminalde API'yi başlatmadan önce `$env:SupplierCatalog__BaseAddress = 'http://127.0.0.1:5092/'` ayarını yapın. HTTP adresi yalnızca Development ortamında ve loopback için kabul edilir. Örnek aktarımı izole veritabanına bağlı API üzerinden çalıştırın.
+
+## Yerel container doğrulaması
+
+[Dockerfile](Dockerfile) aynı Release çıktısından root yetkisi kullanmayan `api` ve `worker` imajlarını üretir. API HTTP iş uç noktalarını açar. Worker rezervasyon süresi, outbox ve RabbitMQ tüketicisini çalıştırır. İki rol de sağlık uç noktalarını sunar. Normal yerel çalıştırmada varsayılan `Combined` modudur. Ayrı `migrator` imajı EF Core migration bundle'ını içerir.
+
+[Compose](compose.yaml) izole smoke ortamını kurar. Aşağıdaki komut Linux container çalıştıran Docker, Docker Compose, Bash, OpenSSL, curl ve Python 3 gerektirir.
+
+```bash
+bash tools/deployment/smoke.sh
+```
+
+Smoke çalışması her denemede ayrı bir Compose projesi ve geçici kimlik bilgileri oluşturur. Şemayı ayrı migration işiyle kurar, API ve worker'ı kısıtlı SQL kullanıcısıyla başlatır. Yetkisiz API çağrısını, worker rota ayrımını, 100 istekli yük ölçümünü ve SQL durdurulup başlatıldığında readiness davranışını kontrol eder. Geçici proje tamamlanınca kaldırılır.
+
+Windows üzerinde yerel SQL Server ve .NET SDK ile çalıştırmak için [yerel geliştirme](#yerel-geliştirme) adımlarını izleyin. Compose, izole container doğrulaması için isteğe bağlıdır. [Container ayarları](tools/deployment/README.md)

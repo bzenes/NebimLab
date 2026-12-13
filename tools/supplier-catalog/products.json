@@ -1,0 +1,14 @@
+{
+  "items": [
+    {
+      "name": "Desk lamp",
+      "barcode": "SUP-DEMO-001",
+      "price": 24.90
+    },
+    {
+      "name": "LED bulb",
+      "barcode": "SUP-DEMO-002",
+      "price": 8.50
+    }
+  ]
+}

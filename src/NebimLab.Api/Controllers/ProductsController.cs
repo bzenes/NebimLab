@@ -44,16 +44,16 @@ public class ProductsController : ControllerBase
 
     [HttpGet("{id}")]
     [Authorize(Policy = ApiSecurity.CatalogRead)]
-    public async Task<IActionResult> GetById(int id)
+    public async Task<IActionResult> GetById(int id, CancellationToken cancellationToken)
     {
-        var product = await _productService.GetByIdAsync(id);
+        var product = await _productService.GetByIdAsync(id, cancellationToken);
 
         if (product == null)
         {
             return Problem(statusCode: StatusCodes.Status404NotFound, detail: "Ürün bulunamadı.");
         }
 
-        return Ok(product.ToResponseDto());
+        return Ok(product);
     }
 
     [HttpPost]

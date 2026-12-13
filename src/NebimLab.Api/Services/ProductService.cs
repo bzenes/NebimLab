@@ -1,9 +1,9 @@
 ﻿
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Data.SqlClient;
 using NebimLab.Api.Data;
 using NebimLab.Api.DTOs.Products;
 using NebimLab.Api.Interfaces;
+using NebimLab.Api.Infrastructure.Caching;
 using NebimLab.Api.Mapping;
 using NebimLab.Api.Models;
 using NebimLab.Domain.Orders;
@@ -13,10 +13,12 @@ namespace NebimLab.Api.Services;
 public class ProductService : IProductService
 {
     private readonly AppDbContext _context;
+    private readonly ProductDetailCache? _cache;
 
-    public ProductService(AppDbContext context)
+    public ProductService(AppDbContext context, ProductDetailCache? cache = null)
     {
         _context = context;
+        _cache = cache;
     }
 
     public async Task<ProductPage> GetPageAsync(ProductListQuery query, CancellationToken cancellationToken)
@@ -82,11 +84,16 @@ public class ProductService : IProductService
         (descending ? products.OrderByDescending(keySelector) : products.OrderBy(keySelector))
             .ThenBy(product => product.Id);
 
-    public async Task<Product?> GetByIdAsync(int id)
+    public Task<ProductResponseDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
     {
-        return await _context.Products
-            .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == id);
+        Task<ProductResponseDto?> LoadAsync(CancellationToken token) => _context.Products.AsNoTracking()
+            .Where(product => product.Id == id)
+            .Select(ProductMappingExtensions.ResponseProjection)
+            .SingleOrDefaultAsync(token);
+
+        return _cache is null
+            ? LoadAsync(cancellationToken)
+            : _cache.GetOrLoadAsync(id, LoadAsync, cancellationToken);
     }
 
     public async Task<Product> CreateAsync(Product product)
@@ -126,6 +133,7 @@ public class ProductService : IProductService
 
         await SaveProductChangesAsync();
 
+        await InvalidateDetailAsync(id);
         return existingProduct;
     }
 
@@ -148,6 +156,7 @@ public class ProductService : IProductService
 
         await _context.SaveChangesAsync();
 
+        await InvalidateDetailAsync(id);
         return true;
     }
 
@@ -175,6 +184,7 @@ public class ProductService : IProductService
         product.TouchStockVersion();
         var movement = RecordStockChange(product, quantityDelta, StockMovementSource.Manual)!;
         await _context.SaveChangesAsync(cancellationToken);
+        await InvalidateDetailAsync(id);
         return new StockMovementDto(
             movement.Id, id, movement.QuantityDelta, movement.BalanceAfter, movement.OccurredAtUtc, movement.Source);
     }
@@ -200,6 +210,8 @@ public class ProductService : IProductService
                 item.BalanceAfter, item.OccurredAtUtc, item.Source, item.OrderId))
             .ToListAsync(cancellationToken);
     }
+
+    private Task InvalidateDetailAsync(int id) => _cache?.InvalidateAsync(id) ?? Task.CompletedTask;
 
     private static StockMovement? RecordStockChange(Product product, int delta, StockMovementSource source)
     {
@@ -243,11 +255,7 @@ public class ProductService : IProductService
         {
             await _context.SaveChangesAsync();
         }
-        catch (DbUpdateException exception) when (
-            exception.InnerException is SqlException sqlException &&
-            sqlException.Errors.Cast<SqlError>().Any(error =>
-                error.Number is 2601 or 2627 &&
-                error.Message.Contains($"'{AppDbContext.ProductBarcodeIndexName}'", StringComparison.Ordinal)))
+        catch (DbUpdateException exception) when (DuplicateProductBarcodeException.Matches(exception))
         {
             throw new DuplicateProductBarcodeException(exception);
         }

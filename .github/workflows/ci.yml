@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,6 +14,20 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      redis:
+        image: redis:8.12.1
+        ports:
+          - 6379/tcp
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 2s --health-retries 10
+      rabbitmq:
+        image: rabbitmq:4.4.1
+        env:
+          RABBITMQ_DEFAULT_USER: nebimlab_ci
+          RABBITMQ_DEFAULT_PASS: nebimlab_ci_local
+        ports:
+          - 5672/tcp
+        options: --health-cmd "rabbitmq-diagnostics -q check_port_connectivity" --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,4 +40,17 @@ jobs:
       - name: Build
         run: dotnet build NebimLab.sln --configuration Release --no-restore
       - name: Run tests
+        env:
+          NebimLab_TestRedis: "127.0.0.1:${{ job.services.redis.ports['6379'] }}"
+          NebimLab_TestRabbitMq: "amqp://nebimlab_ci:nebimlab_ci_local@127.0.0.1:${{ job.services.rabbitmq.ports['5672'] }}/"
         run: dotnet test NebimLab.sln --configuration Release --no-build --no-restore
+  container-smoke:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify container startup and recovery
+        run: bash tools/deployment/smoke.sh

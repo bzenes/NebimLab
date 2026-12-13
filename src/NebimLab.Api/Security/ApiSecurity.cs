@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
@@ -14,7 +15,7 @@ internal static class ApiSecurity
     internal const string OrderPlace = nameof(OrderPlace);
     internal const string OrderFulfill = nameof(OrderFulfill);
 
-    private const string Admin = "Admin";
+    internal const string Admin = "Admin";
     private const string Warehouse = "Warehouse";
     private const string Sales = "Sales";
     private const string ReadOnly = "ReadOnly";
@@ -23,7 +24,7 @@ internal static class ApiSecurity
     {
         var allowLocalTokens = builder.Environment.IsDevelopment();
         var bearer = builder.Configuration.GetSection("Authentication:Schemes:Bearer");
-        builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+        var authentication = builder.Services.AddAuthentication(allowLocalTokens ? "PanelOrBearer" : JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
             {
                 options.IncludeErrorDetails = false;
@@ -64,6 +65,40 @@ internal static class ApiSecurity
                     return Task.CompletedTask;
                 };
             });
+
+        if (allowLocalTokens)
+        {
+            authentication.AddPolicyScheme("PanelOrBearer", "Local panel session or bearer token", options =>
+            {
+                options.ForwardDefaultSelector = context =>
+                    LocalPanelAccess.IsLoopback(context) && !context.Request.Headers.ContainsKey("Authorization") &&
+                    context.Request.Cookies.ContainsKey(LocalPanelAccess.CookieName)
+                        ? LocalPanelAccess.CookieScheme
+                        : JwtBearerDefaults.AuthenticationScheme;
+            });
+            authentication.AddCookie(LocalPanelAccess.CookieScheme, options =>
+            {
+                options.Cookie.Name = LocalPanelAccess.CookieName;
+                options.Cookie.HttpOnly = true;
+                options.Cookie.SameSite = SameSiteMode.Strict;
+                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+                options.ExpireTimeSpan = TimeSpan.FromHours(8);
+                options.SlidingExpiration = false;
+                options.Events = new CookieAuthenticationEvents
+                {
+                    OnRedirectToLogin = context =>
+                    {
+                        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                        return Task.CompletedTask;
+                    },
+                    OnRedirectToAccessDenied = context =>
+                    {
+                        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                        return Task.CompletedTask;
+                    }
+                };
+            });
+        }
 
         builder.Services.AddAuthorization(options =>
         {

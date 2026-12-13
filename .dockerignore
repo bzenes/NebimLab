@@ -1,0 +1,9 @@
+**
+!global.json
+!src/
+!src/**
+**/bin/
+**/obj/
+**/appsettings.Development.json
+**/secrets.json
+**/.env

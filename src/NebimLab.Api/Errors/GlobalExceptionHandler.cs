@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
+using NebimLab.Api.Infrastructure.SupplierCatalog;
 using NebimLab.Api.Services;
 using NebimLab.Application.Orders;
 using NebimLab.Domain.Orders;
@@ -13,6 +14,14 @@ internal sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> log
         Exception exception,
         CancellationToken cancellationToken)
     {
+        if (exception is SupplierCatalogException supplierError)
+        {
+            logger.LogWarning("Supplier catalog import returned {StatusCode}. Trace ID: {TraceId}",
+                supplierError.StatusCode, RequestProblems.GetTraceId(httpContext));
+            await RequestProblems.WriteAsync(httpContext, supplierError.StatusCode, supplierError.Message);
+            return true;
+        }
+
         if (exception is DuplicateProductBarcodeException conflict)
         {
             await RequestProblems.WriteAsync(httpContext, StatusCodes.Status409Conflict, conflict.Message);

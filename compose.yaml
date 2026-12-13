@@ -1,0 +1,130 @@
+x-runtime-environment: &runtime-environment
+  ASPNETCORE_ENVIRONMENT: Production
+  ASPNETCORE_HTTP_PORTS: 8080
+  Deployment__HttpsRedirection: "false"
+  Deployment__SecretsPath: /run/secrets
+  ConnectionStrings__Redis: redis:6379
+  ProductCache__KeyPrefix: nebimlab-compose
+  OrderMessaging__Enabled: "true"
+  ReservationExpiry__Enabled: "true"
+
+x-runtime: &runtime
+  environment: *runtime-environment
+  secrets:
+    - source: sql_runtime_connection
+      target: ConnectionStrings__DefaultConnection
+    - source: rabbit_connection
+      target: ConnectionStrings__RabbitMq
+  depends_on:
+    sql:
+      condition: service_healthy
+    rabbit:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  ports:
+    - target: 8080
+      host_ip: 127.0.0.1
+
+services:
+  api:
+    <<: *runtime
+    image: ${NEBIMLAB_API_IMAGE:-nebimlab-api:local}
+    build:
+      context: .
+      target: api
+
+  worker:
+    <<: *runtime
+    image: ${NEBIMLAB_WORKER_IMAGE:-nebimlab-worker:local}
+    build:
+      context: .
+      target: worker
+
+  migrate:
+    profiles: [migration]
+    image: ${NEBIMLAB_MIGRATOR_IMAGE:-nebimlab-migrator:local}
+    build:
+      context: .
+      target: migrator
+    environment:
+      Deployment__SecretsPath: /run/secrets
+    secrets:
+      - source: sql_admin_connection
+        target: ConnectionStrings__DefaultConnection
+    depends_on:
+      sql:
+        condition: service_healthy
+
+  sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_MEMORY_LIMIT_MB: 2048
+    entrypoint:
+      - /bin/bash
+      - -ec
+      - |
+        export MSSQL_SA_PASSWORD="$$(cat /run/secrets/sql_admin_password)"
+        exec /opt/mssql/bin/sqlservr
+    secrets: [sql_admin_password, sql_runtime_password]
+    volumes:
+      - sql-data:/var/opt/mssql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          SQLCMDPASSWORD="$$(cat /run/secrets/sql_admin_password)"
+          /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -l 3 -Q 'SELECT 1' >/dev/null
+      interval: 5s
+      timeout: 5s
+      start_period: 25s
+      retries: 24
+
+  rabbit:
+    image: rabbitmq:4.4.1
+    hostname: rabbit
+    environment:
+      RABBITMQ_DEFAULT_USER: nebimlab_runtime
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        export RABBITMQ_DEFAULT_PASS="$$(cat /run/secrets/rabbit_password)"
+        exec docker-entrypoint.sh rabbitmq-server
+    secrets: [rabbit_password]
+    volumes:
+      - rabbit-data:/var/lib/rabbitmq
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, check_port_connectivity]
+      interval: 5s
+      timeout: 5s
+      start_period: 15s
+      retries: 12
+
+  redis:
+    image: redis:8.12.1
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 8
+
+secrets:
+  sql_admin_password:
+    file: ${NEBIMLAB_SECRETS_DIR:?Set NEBIMLAB_SECRETS_DIR}/sql_admin_password
+  sql_runtime_password:
+    file: ${NEBIMLAB_SECRETS_DIR:?Set NEBIMLAB_SECRETS_DIR}/sql_runtime_password
+  sql_admin_connection:
+    file: ${NEBIMLAB_SECRETS_DIR:?Set NEBIMLAB_SECRETS_DIR}/sql_admin_connection
+  sql_runtime_connection:
+    file: ${NEBIMLAB_SECRETS_DIR:?Set NEBIMLAB_SECRETS_DIR}/sql_runtime_connection
+  rabbit_password:
+    file: ${NEBIMLAB_SECRETS_DIR:?Set NEBIMLAB_SECRETS_DIR}/rabbit_password
+  rabbit_connection:
+    file: ${NEBIMLAB_SECRETS_DIR:?Set NEBIMLAB_SECRETS_DIR}/rabbit_connection
+
+volumes:
+  sql-data:
+  rabbit-data:

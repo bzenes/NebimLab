@@ -112,7 +112,8 @@ public class GlobalErrorTests
             Task.FromException<ProductPage>(
             new InvalidOperationException(OuterMessage, new Exception(InnerMessage)));
 
-        public Task<Product?> GetByIdAsync(int id) => throw new NotSupportedException();
+        public Task<ProductResponseDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
         public Task<Product> CreateAsync(Product product) => throw new NotSupportedException();
         public Task<Product?> UpdateAsync(int id, Product product) => throw new NotSupportedException();
         public Task<bool> DeleteAsync(int id) => throw new NotSupportedException();
