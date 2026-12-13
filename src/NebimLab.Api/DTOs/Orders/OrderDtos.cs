@@ -15,3 +15,10 @@ public sealed record OrderDto(
     IReadOnlyList<OrderItemDto> Items);
 
 public sealed record OrderItemDto(int ProductId, int Quantity, decimal UnitPrice);
+
+public sealed record OrderSummaryDto(
+    long Id,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<OrderStatus>))] OrderStatus Status,
+    DateTime CreatedAtUtc,
+    DateTime ExpiresAtUtc,
+    int ItemCount);

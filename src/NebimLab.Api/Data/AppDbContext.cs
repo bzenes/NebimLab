@@ -62,6 +62,10 @@ public class AppDbContext : DbContext
         var order = modelBuilder.Entity<Order>();
         order.ToTable(table => table.HasCheckConstraint("CK_Orders_Status", "[Status] IN (0, 1, 2)"));
         order.HasIndex(item => item.IdempotencyKey).IsUnique();
+        order.HasIndex(item => item.Id)
+            .HasDatabaseName("IX_Orders_Reserved_Id")
+            .HasFilter($"[Status] = {(int)OrderStatus.Reserved}")
+            .IncludeProperties(item => item.ExpiresAtUtc);
         order.Property(item => item.Status).IsConcurrencyToken();
         order.Property(item => item.CreatedAtUtc).HasConversion(
             value => value, value => DateTime.SpecifyKind(value, DateTimeKind.Utc));

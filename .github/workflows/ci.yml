@@ -35,12 +35,21 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Install Chromium for panel tests
+        working-directory: tools/panel-smoke
+        run: |
+          npm ci
+          npm run install:chromium -- --with-deps
       - name: Restore dependencies
         run: dotnet restore NebimLab.sln
       - name: Build
         run: dotnet build NebimLab.sln --configuration Release --no-restore
       - name: Run tests
         env:
+          NebimLab_TestBrowserScript: ${{ github.workspace }}/tools/panel-smoke/panel-workflow.cjs
           NebimLab_TestRedis: "127.0.0.1:${{ job.services.redis.ports['6379'] }}"
           NebimLab_TestRabbitMq: "amqp://nebimlab_ci:nebimlab_ci_local@127.0.0.1:${{ job.services.rabbitmq.ports['5672'] }}/"
         run: dotnet test NebimLab.sln --configuration Release --no-build --no-restore

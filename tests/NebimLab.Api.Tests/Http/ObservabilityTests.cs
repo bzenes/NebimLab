@@ -4,6 +4,8 @@ using System.Net;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NebimLab.Api.Tests.Infrastructure;
@@ -15,13 +17,8 @@ public sealed class ObservabilityTests
     [Fact]
     public async Task DatabaseOutageStopsReadinessButNotLiveness()
     {
-        var missingDatabase = Path.Combine(Path.GetTempPath(), $"nebimlab-{Guid.NewGuid():N}.db");
-        var settings = new SqliteConnectionStringBuilder
-        {
-            DataSource = missingDatabase, Mode = SqliteOpenMode.ReadOnly, Pooling = false
-        };
-        await using var db = new SqliteConnection(settings.ConnectionString);
-        await using var factory = new ProductApiFactory(db, signInAsAdmin: false);
+        await using var factory = new ProductApiFactory(options => options.UseSqlite("Data Source=:memory:")
+            .ReplaceService<IDatabaseCreator, UnavailableDatabase>(), signInAsAdmin: false);
         using var client = CreateClient(factory);
 
         using var live = await client.GetAsync("/health/live");
@@ -31,6 +28,16 @@ public sealed class ObservabilityTests
         Assert.Equal(HttpStatusCode.ServiceUnavailable, ready.StatusCode);
         var body = await ready.Content.ReadAsStringAsync();
         Assert.Equal("Unhealthy", body);
+    }
+
+    private sealed class UnavailableDatabase : IDatabaseCreator
+    {
+        public bool CanConnect() => false;
+        public Task<bool> CanConnectAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public bool EnsureCreated() => throw new NotSupportedException();
+        public Task<bool> EnsureCreatedAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public bool EnsureDeleted() => throw new NotSupportedException();
+        public Task<bool> EnsureDeletedAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     [Fact]

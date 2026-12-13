@@ -95,6 +95,9 @@ builder.Services.AddScoped<OrderOutboxDispatcher>();
 builder.Services.AddScoped<OrderReservationInbox>();
 builder.Services.AddHostedService<OrderOutboxWorker>();
 builder.Services.AddHostedService<RabbitOrderConsumer>();
+builder.Services.AddHostedService<OrderMessagingMonitor>();
+builder.Services.AddScoped<OrderMessagingRetention>();
+builder.Services.AddHostedService<OrderMessagingRetentionWorker>();
 builder.Services.AddScoped<SupplierCatalogImporter>();
 builder.Services.AddHttpClient(SupplierCatalogClient.ClientName, client =>
     {

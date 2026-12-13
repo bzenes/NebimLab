@@ -5,6 +5,7 @@ using NebimLab.Api.DTOs.Orders;
 using NebimLab.Application.Orders;
 using NebimLab.Domain.Orders;
 using NebimLab.Api.Security;
+using Range = System.ComponentModel.DataAnnotations.RangeAttribute;
 
 namespace NebimLab.Api.Controllers;
 
@@ -12,6 +13,18 @@ namespace NebimLab.Api.Controllers;
 [Route("api/[controller]")]
 public sealed class OrdersController(OrderService service) : ControllerBase
 {
+    [HttpGet]
+    [Authorize(Policy = ApiSecurity.OrderRead)]
+    public async Task<ActionResult<IReadOnlyList<OrderSummaryDto>>> GetRecent(
+        CancellationToken cancellationToken, OrderStatus? status = null,
+        [Range(typeof(long), "1", "9223372036854775807")] long? beforeId = null,
+        [Range(1, 50)] int pageSize = 20)
+    {
+        var orders = await service.GetRecentAsync(beforeId, status, pageSize, cancellationToken);
+        return Ok(orders.Select(order =>
+            new OrderSummaryDto(order.Id, order.Status, order.CreatedAtUtc, order.ExpiresAtUtc, order.ItemCount)));
+    }
+
     [HttpPost]
     [Authorize(Policy = ApiSecurity.OrderPlace)]
     public async Task<ActionResult<OrderDto>> Create(

@@ -88,7 +88,7 @@ internal sealed class RabbitOrderConsumer(RabbitOrderBroker broker, IServiceScop
         }
         else
         {
-            logger.LogWarning("Conflicting payload for order event {EventId} was rejected.", message.EventId);
+            logger.LogWarning("Order event {EventId} failed inbox validation and was rejected.", message.EventId);
             await channel.BasicRejectAsync(delivery.DeliveryTag, requeue: false, stoppingToken);
         }
     }

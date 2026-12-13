@@ -2,8 +2,12 @@ using NebimLab.Domain.Orders;
 
 namespace NebimLab.Application.Orders;
 
+public sealed record OrderSummary(long Id, OrderStatus Status, DateTime CreatedAtUtc, DateTime ExpiresAtUtc, int ItemCount);
+
 public interface IOrderStore
 {
+    Task<IReadOnlyList<OrderSummary>> FindRecentAsync(
+        long? beforeId, OrderStatus? status, int limit, CancellationToken cancellationToken);
     Task<Order?> FindByKeyAsync(Guid key, CancellationToken cancellationToken);
     Task<Order?> FindByIdAsync(long id, CancellationToken cancellationToken);
     Task<Order?> FindForUpdateAsync(long id, CancellationToken cancellationToken);

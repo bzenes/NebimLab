@@ -1,0 +1,10 @@
+{
+  "name": "nebimlab-panel-smoke",
+  "private": true,
+  "devDependencies": {
+    "playwright-core": "1.66.0"
+  },
+  "scripts": {
+    "install:chromium": "playwright-core install --only-shell chromium"
+  }
+}

@@ -14,7 +14,16 @@ public sealed class OrderReservationInbox(AppDbContext context, TimeProvider clo
             return Matches(existing, message);
         }
 
-        context.ProcessedOrderReservations.Add(new ProcessedOrderReservation(message, clock.GetUtcNow().UtcDateTime));
+        var now = clock.GetUtcNow().UtcDateTime;
+        var occurredAt = message.OccurredAtUtc.UtcDateTime;
+        if (occurredAt <= now - OrderMessagingRetention.ReceiptLifetime &&
+            !await context.OrderOutboxMessages.AnyAsync(row => row.Id == message.EventId &&
+                row.OrderId == message.OrderId && row.OccurredAtUtc == occurredAt, cancellationToken))
+        {
+            return false;
+        }
+
+        context.ProcessedOrderReservations.Add(new ProcessedOrderReservation(message, now));
         try
         {
             await context.SaveChangesAsync(cancellationToken);

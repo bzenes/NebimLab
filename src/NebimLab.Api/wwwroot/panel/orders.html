@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Siparişler · NebimLab</title>
+    <link rel="stylesheet" href="/panel/catalog.css">
+    <link rel="stylesheet" href="/panel/orders.css">
+    <script type="module" src="/panel/orders.js"></script>
+</head>
+<body class="checking-session">
+    <a class="skip-link" href="#main">İçeriğe geç</a>
+    <aside class="sidebar">
+        <a class="brand" href="/panel/" aria-label="NebimLab ürün kataloğu">
+            <span class="brand-mark" aria-hidden="true">N</span><span>NebimLab</span>
+        </a>
+        <nav aria-label="Ana menü">
+            <a href="/panel/">Ürün kataloğu</a>
+            <a class="nav-active" href="/panel/orders.html" aria-current="page">Siparişler</a>
+            <a href="/swagger">API belgeleri <span aria-hidden="true">↗</span></a>
+        </nav>
+    </aside>
+
+    <main id="main">
+        <header class="main-header">
+            <h1>Siparişler</h1>
+            <div class="header-actions">
+                <p class="connection-status" id="order-session"></p>
+                <button type="button" id="order-logout" class="secondary" hidden>Çıkış yap</button>
+                <button type="button" id="new-order" hidden><span aria-hidden="true">+</span> Yeni sipariş</button>
+            </div>
+        </header>
+        <p id="order-page-feedback" class="editor-feedback" role="status" hidden></p>
+        <div class="order-layout" id="order-layout" hidden>
+            <section class="catalog order-list" aria-labelledby="recent-orders-heading">
+                <header class="order-card-header">
+                    <h2 id="recent-orders-heading">Son siparişler</h2>
+                    <select id="order-filter" aria-label="Sipariş durumu">
+                        <option value="">Tüm durumlar</option>
+                        <option value="Reserved">Rezerve</option>
+                        <option value="Fulfilled">Tamamlandı</option>
+                        <option value="Cancelled">İptal edildi</option>
+                    </select>
+                </header>
+                <div id="recent-orders"></div>
+                <p id="order-list-status" class="order-notice" role="status"></p>
+                <footer id="more-orders-footer" hidden><button class="secondary" id="more-orders" type="button">Daha eski siparişler</button></footer>
+            </section>
+            <section class="catalog order-detail" aria-labelledby="order-detail-heading">
+                <header class="order-card-header">
+                    <h2 id="order-detail-heading">Sipariş ayrıntısı</h2>
+                    <span id="detail-badge" class="status-badge" hidden></span>
+                </header>
+                <p id="detail-feedback" class="order-notice" role="status">Ayrıntılarını görmek için bir sipariş seç.</p>
+                <div id="order-details" hidden>
+                    <dl class="order-dates">
+                        <div><dt>Oluşturulma</dt><dd id="order-created"></dd></div>
+                        <div><dt>Rezervasyon sonu</dt><dd id="order-expires"></dd></div>
+                    </dl>
+                    <div class="table-scroll order-table-wrap" role="region" aria-label="Sipariş kalemleri" tabindex="0">
+                        <table class="order-table">
+                            <thead><tr><th scope="col">Ürün</th><th scope="col" class="numeric">Miktar</th><th scope="col" class="numeric">Sipariş fiyatı</th></tr></thead>
+                            <tbody id="order-detail-rows"></tbody>
+                        </table>
+                    </div>
+                    <div class="order-actions" id="order-actions" hidden>
+                        <button type="button" class="secondary" id="cancel-order" hidden>Rezervasyonu iptal et</button>
+                        <button type="button" id="fulfill-order" hidden>Siparişi tamamla</button>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <dialog class="product-dialog order-editor" id="order-dialog" aria-labelledby="order-editor-title">
+        <header class="dialog-header">
+            <h2 id="order-editor-title">Yeni sipariş</h2>
+            <button type="button" class="secondary close-dialog" id="close-order" aria-label="Formu kapat">×</button>
+        </header>
+        <div class="order-editor-body">
+            <form id="order-search" class="order-search">
+                <label for="order-product-name">Ürün adı
+                    <input id="order-product-name" type="search" name="name" maxlength="150" placeholder="Stoktaki ürünlerde ara">
+                </label>
+                <button type="submit" class="secondary">Ara</button>
+            </form>
+            <p id="order-search-status" class="order-notice" role="status"></p>
+            <div id="order-suggestions"></div>
+            <form id="order-draft" method="dialog">
+                <h3>Sipariş kalemleri</h3>
+                <p id="order-draft-status" class="editor-feedback" role="status" hidden></p>
+                <div id="order-draft-rows"></div>
+                <footer class="dialog-actions">
+                    <button type="button" class="secondary" id="close-draft">Vazgeç</button>
+                    <button type="submit" id="reserve-order" disabled>Stoğu rezerve et</button>
+                </footer>
+            </form>
+        </div>
+    </dialog>
+    <dialog class="product-dialog" id="confirm-order-action" aria-labelledby="confirm-order-title">
+        <header class="dialog-header"><h2 id="confirm-order-title"></h2></header>
+        <form method="dialog">
+            <p class="decision-note" id="confirm-order-message"></p>
+            <footer class="dialog-actions">
+                <button value="dismiss" class="secondary" autofocus>Vazgeç</button>
+                <button value="confirm" id="confirm-order-button">Onayla</button>
+            </footer>
+        </form>
+    </dialog>
+</body>
+</html>

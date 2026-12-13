@@ -25,3 +25,14 @@ export async function send(path, options = {}) {
 export function goToLogin(reason) {
     window.location.replace(reason === "expired" ? "/panel/login.html?session=expired" : "/panel/login.html");
 }
+
+export async function signOut() {
+    const session = await readSessionForm();
+    if (session.signedIn) {
+        const response = await send("/api/panel/auth/logout", { method: "POST" });
+        if (!response.ok) {
+            throw new Error("Logout failed.");
+        }
+    }
+    goToLogin();
+}

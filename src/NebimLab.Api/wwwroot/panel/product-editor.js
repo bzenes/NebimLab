@@ -7,7 +7,7 @@ export function createProductEditor({ send, onSaved, onExpired }) {
     const close = document.querySelector("#close-editor");
     const cancel = document.querySelector("#cancel-editor");
     const save = document.querySelector("#save-product");
-    const fields = [...form.querySelectorAll("input")];
+    const fields = [...form.querySelectorAll("input, select")];
     let productId = null;
     let activeRead;
     let saving = false;
@@ -79,6 +79,10 @@ export function createProductEditor({ send, onSaved, onExpired }) {
                 return;
             }
             for (const field of fields) {
+                if (field.name === "categoryId" && product.categoryId != null &&
+                    !Array.from(field.options).some(option => Number(option.value) === product.categoryId)) {
+                    field.add(new Option(`Kategori #${product.categoryId}`, product.categoryId));
+                }
                 field.value = product[field.name] ?? "";
             }
             form.elements.price.value = String(product.price).replace(".", ",");

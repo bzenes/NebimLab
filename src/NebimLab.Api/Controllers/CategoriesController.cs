@@ -12,6 +12,17 @@ namespace NebimLab.Api.Controllers;
 [Route("api/[controller]")]
 public sealed class CategoriesController(AppDbContext context) : ControllerBase
 {
+    [HttpGet]
+    [Authorize(Policy = ApiSecurity.CatalogRead)]
+    public async Task<ActionResult<IReadOnlyList<CategoryDto>>> GetAll(CancellationToken cancellationToken)
+    {
+        var categories = await context.Categories.AsNoTracking()
+            .OrderBy(item => item.Name).ThenBy(item => item.Id)
+            .Select(item => new CategoryDto(item.Id, item.Name))
+            .ToListAsync(cancellationToken);
+        return Ok(categories);
+    }
+
     [HttpGet("{id:int}")]
     [Authorize(Policy = ApiSecurity.CatalogRead)]
     public async Task<ActionResult<CategoryDto>> GetById(int id, CancellationToken cancellationToken)

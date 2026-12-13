@@ -208,6 +208,12 @@ namespace NebimLab.Api.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Id")
+                        .HasDatabaseName("IX_Orders_Reserved_Id")
+                        .HasFilter("[Status] = 0");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Id"), new[] { "ExpiresAtUtc" });
+
                     b.HasIndex("IdempotencyKey")
                         .IsUnique();
 

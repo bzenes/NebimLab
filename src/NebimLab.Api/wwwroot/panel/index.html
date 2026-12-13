@@ -16,6 +16,7 @@
         </a>
         <nav aria-label="Ana menü">
             <a class="nav-active" href="/panel/" aria-current="page">Ürün kataloğu</a>
+            <a href="/panel/orders.html" id="orders-link" hidden>Siparişler</a>
             <a href="/swagger">API belgeleri <span aria-hidden="true">↗</span></a>
         </nav>
     </aside>
@@ -26,6 +27,7 @@
             <div class="header-actions">
                 <p class="connection-status" id="connection-status">Oturum kapalı</p>
                 <button type="button" id="logout" class="secondary">Çıkış yap</button>
+                <button type="button" id="new-category" class="secondary" hidden>Yeni kategori</button>
                 <button type="button" id="new-product" hidden><span aria-hidden="true">+</span> Yeni ürün</button>
             </div>
         </header>
@@ -48,6 +50,10 @@
                         <option value="true">Stokta var</option>
                         <option value="false">Stokta yok</option>
                     </select>
+                </div>
+                <div>
+                    <label for="category-filter">Kategori</label>
+                    <select id="category-filter" name="categoryId"><option value="">Tümü</option></select>
                 </div>
                 <div>
                     <label for="sort-field">Sıralama</label>
@@ -79,7 +85,7 @@
                             <th scope="col">Barkod</th>
                             <th scope="col" class="numeric">Birim fiyat</th>
                             <th scope="col" class="numeric">Stok</th>
-                            <th scope="col" class="numeric">Kategori</th>
+                            <th scope="col">Kategori</th>
                             <th scope="col" class="row-actions" id="actions-heading" hidden>İşlem</th>
                         </tr>
                     </thead>
@@ -137,9 +143,10 @@
                     <small id="stock-error" class="field-error" hidden></small>
                 </div>
                 <div class="editor-field">
-                    <label for="product-category">Kategori kimliği</label>
-                    <input id="product-category" name="categoryId" type="number" min="1" max="2147483647" step="1"
-                           placeholder="İsteğe bağlı" aria-describedby="category-error">
+                    <label for="product-category">Kategori</label>
+                    <select id="product-category" name="categoryId" aria-describedby="category-error">
+                        <option value="">Kategorisiz</option>
+                    </select>
                     <small id="category-error" class="field-error" hidden></small>
                 </div>
             </div>
@@ -148,6 +155,67 @@
                 <button type="submit" id="save-product">Ürünü ekle</button>
             </footer>
         </form>
+    </dialog>
+
+    <dialog class="product-dialog" id="category-dialog" aria-labelledby="category-title">
+        <header class="dialog-header">
+            <h2 id="category-title">Yeni kategori</h2>
+            <button type="button" class="secondary close-dialog" data-close aria-label="Formu kapat">×</button>
+        </header>
+        <form id="category-form" method="dialog">
+            <div class="product-fields">
+                <div class="editor-field full">
+                    <label for="category-name">Kategori adı</label>
+                    <input id="category-name" name="name" maxlength="100" required aria-describedby="category-feedback">
+                </div>
+                <p id="category-feedback" class="editor-feedback" role="status" hidden></p>
+            </div>
+            <footer class="dialog-actions">
+                <button type="button" class="secondary" data-close>Vazgeç</button>
+                <button type="submit">Kategoriyi ekle</button>
+            </footer>
+        </form>
+    </dialog>
+
+    <dialog class="product-dialog stock-dialog" id="stock-dialog" aria-labelledby="stock-title">
+        <header class="dialog-header">
+            <div>
+                <h2 id="stock-title">Stok hareketleri</h2>
+                <p id="stock-product"></p>
+            </div>
+            <button type="button" class="secondary close-dialog" data-close aria-label="Stok ekranını kapat">×</button>
+        </header>
+        <section class="stock-content" aria-label="Stok yönetimi">
+            <form id="stock-form" class="stock-controls" method="dialog">
+                <div>
+                    <label for="movement-direction">İşlem</label>
+                    <select id="movement-direction" name="direction">
+                        <option value="1">Stok girişi</option>
+                        <option value="-1">Stok çıkışı</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="movement-quantity">Miktar</label>
+                    <input id="movement-quantity" name="quantity" type="number" min="1" max="2147483647" step="1" required>
+                </div>
+                <button type="submit">Hareketi kaydet</button>
+            </form>
+            <p id="movement-feedback" class="editor-feedback" role="status" hidden></p>
+            <div class="movement-scroll" role="region" aria-label="Stok hareketi geçmişi" tabindex="0">
+                <table class="movement-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Hareket</th>
+                            <th scope="col" class="numeric">Değişim</th>
+                            <th scope="col" class="numeric">Sonraki bakiye</th>
+                        </tr>
+                    </thead>
+                    <tbody id="movement-rows"></tbody>
+                </table>
+            </div>
+            <p id="movement-status" class="movement-status" role="status"></p>
+            <button id="more-movements" class="secondary" type="button" hidden>Daha eski hareketler</button>
+        </section>
     </dialog>
 </body>
 </html>

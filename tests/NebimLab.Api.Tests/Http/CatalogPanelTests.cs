@@ -13,10 +13,13 @@ namespace NebimLab.Api.Tests.Http;
 public sealed class CatalogPanelTests
 {
     [Theory]
-    [InlineData(null, HttpStatusCode.Unauthorized, false)]
-    [InlineData("ReadOnly", HttpStatusCode.OK, false)]
-    [InlineData("Admin", HttpStatusCode.OK, true)]
-    public async Task CatalogPanelUsesServerPolicyToReportWriteAccess(string? role, HttpStatusCode status, bool canWrite)
+    [InlineData(null, HttpStatusCode.Unauthorized, false, false, false, false, false)]
+    [InlineData("ReadOnly", HttpStatusCode.OK, false, false, false, false, false)]
+    [InlineData("Warehouse", HttpStatusCode.OK, false, true, true, false, true)]
+    [InlineData("Sales", HttpStatusCode.OK, false, false, true, true, false)]
+    [InlineData("Admin", HttpStatusCode.OK, true, true, true, true, true)]
+    public async Task CatalogPanelUsesServerPolicyToReportWriteAccess(string? role, HttpStatusCode status,
+        bool canWrite, bool canManageStock, bool canReadOrders, bool canPlaceOrders, bool canFulfillOrders)
     {
         await using var sqlite = new SqliteConnection("Data Source=:memory:");
         await using var baseFactory = new ProductApiFactory(sqlite, signInAsAdmin: false);
@@ -37,6 +40,10 @@ public sealed class CatalogPanelTests
         {
             var access = await response.Content.ReadFromJsonAsync<JsonElement>();
             Assert.Equal(canWrite, access.GetProperty("canWrite").GetBoolean());
+            Assert.Equal(canManageStock, access.GetProperty("canManageStock").GetBoolean());
+            Assert.Equal(canReadOrders, access.GetProperty("canReadOrders").GetBoolean());
+            Assert.Equal(canPlaceOrders, access.GetProperty("canPlaceOrders").GetBoolean());
+            Assert.Equal(canFulfillOrders, access.GetProperty("canFulfillOrders").GetBoolean());
             Assert.Equal(true, response.Headers.CacheControl?.NoStore);
         }
     }

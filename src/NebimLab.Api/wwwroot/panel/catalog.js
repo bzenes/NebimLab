@@ -1,5 +1,6 @@
 import { createProductEditor } from "./product-editor.js";
-import { goToLogin, readSessionForm, send } from "./session.js";
+import { goToLogin, send, signOut } from "./session.js";
+import { categoryLabel, connectInventory, refreshCategories } from "./inventory.js";
 
 const logoutButton = document.querySelector("#logout");
 const connectionStatus = document.querySelector("#connection-status");
@@ -11,13 +12,17 @@ const rows = document.querySelector("#rows");
 const tableStatus = document.querySelector("#table-status");
 const results = document.querySelector("#results");
 const newProductButton = document.querySelector("#new-product");
+const newCategoryButton = document.querySelector("#new-category");
 const actionsHeading = document.querySelector("#actions-heading");
 const catalogFeedback = document.querySelector("#catalog-feedback");
 
 const number = new Intl.NumberFormat("tr-TR");
 const price = new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 let canWrite = false;
+let canManageStock = false;
+let canReadOrders = false;
 let accessResolved = false;
+let categoriesLoaded = false;
 let userName;
 let currentPage = 1;
 let activeRequest;
@@ -34,12 +39,14 @@ function readFilters() {
 }
 
 function setSession(connected) {
-    const role = canWrite ? "Yönetici" : "Salt okunur";
+    const role = canWrite ? "Yönetici" : canManageStock ? "Depo" : "Salt okunur";
     connectionStatus.textContent = connected ? [userName, role].filter(Boolean).join(" · ") : "Oturum kapalı";
     connectionStatus.dataset.connected = String(connected);
     logoutButton.hidden = !connected;
     newProductButton.hidden = !connected || !canWrite;
-    actionsHeading.hidden = !connected || !canWrite;
+    newCategoryButton.hidden = !connected || !canWrite;
+    document.querySelector("#orders-link").hidden = !connected || !canReadOrders;
+    actionsHeading.hidden = !connected || !(canWrite || canManageStock);
 }
 
 function setStatus(message, isError = false) {
@@ -74,21 +81,33 @@ function renderProducts(products) {
         name.append(id);
         row.append(name, cell(product.barcode, "barcode"), cell(price.format(product.price), "numeric"),
             cell(number.format(product.stockQuantity), product.stockQuantity > 0 ? "numeric stock-positive" : "numeric"),
-            cell(product.categoryId ?? "—", "numeric"));
-        if (canWrite) {
+            cell(categoryLabel(product.categoryId)));
+        if (canWrite || canManageStock) {
             const actions = cell("", "row-actions");
-            const edit = document.createElement("button");
-            edit.type = "button";
-            edit.className = "table-action";
-            edit.textContent = "Düzenle";
-            edit.setAttribute("aria-label", `${product.name} ürününü düzenle`);
-            edit.addEventListener("click", () => editor.open(product.id));
-            actions.append(edit);
+            const buttons = document.createElement("div");
+            buttons.className = "row-buttons";
+            if (canManageStock) {
+                buttons.append(rowButton("Stok", `${product.name} stok hareketleri`, () => inventory.openStock(product)));
+            }
+            if (canWrite) {
+                buttons.append(rowButton("Düzenle", `${product.name} ürününü düzenle`, () => editor.open(product.id)));
+            }
+            actions.append(buttons);
             row.append(actions);
         }
         fragment.append(row);
     }
     rows.replaceChildren(fragment);
+}
+
+function rowButton(text, label, onClick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "table-action";
+    button.textContent = text;
+    button.setAttribute("aria-label", label);
+    button.addEventListener("click", onClick);
+    return button;
 }
 
 function showRequestError(response) {
@@ -131,11 +150,19 @@ async function loadProducts(page) {
                 return;
             }
             canWrite = access.canWrite === true;
+            canManageStock = access.canManageStock === true;
+            canReadOrders = access.canReadOrders === true;
             userName = access.userName;
             accessResolved = true;
             setSession(true);
         }
 
+        if (!categoriesLoaded) {
+            categoriesLoaded = await refreshCategories(request.signal).catch(() => false);
+            if (request.signal.aborted) {
+                return;
+            }
+        }
         const response = await send(`/api/products?${query}`, { signal: request.signal });
         if (request.signal.aborted) {
             return;
@@ -189,19 +216,24 @@ const editor = createProductEditor({
     }
 });
 
+const inventory = connectInventory({
+    categorySaved(name) {
+        categoriesLoaded = false;
+        catalogFeedback.textContent = `${name} kategorisi eklendi.`;
+        catalogFeedback.hidden = false;
+        loadProducts(currentPage);
+    },
+    stockChanged() {
+        loadProducts(currentPage);
+    }
+});
+
 newProductButton.addEventListener("click", () => editor.open());
 
 logoutButton.addEventListener("click", async () => {
     logoutButton.disabled = true;
     try {
-        const session = await readSessionForm();
-        if (session.signedIn) {
-            const response = await send("/api/panel/auth/logout", { method: "POST" });
-            if (!response.ok) {
-                throw new Error("Logout failed.");
-            }
-        }
-        goToLogin();
+        await signOut();
     } catch {
         setStatus("Çıkış yapılamadı. Tekrar dene.", true);
         logoutButton.disabled = false;

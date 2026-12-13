@@ -13,6 +13,8 @@ Uygulama yerel bilgisayarda çalıştırılır. GitHub Actions kaynak kodun derl
 
 ## Yerel geliştirme
 
+[Yerel kurulum ve kullanım rehberi](docs/LOCAL_USE.md), ilk açılıştan sipariş tamamlamaya kadar panel adımlarını gösterir.
+
 SDK hedefi .NET 10'dur. Windows üzerinde yerel SQL Server geliştirme bağlantısını Git kapsamı dışındaki `src/NebimLab.Api/appsettings.Development.json` dosyasında `ConnectionStrings:DefaultConnection` anahtarıyla yapılandırın. Gerçek bağlantı bilgilerini depoya eklemeyin.
 
 ```powershell
@@ -28,6 +30,30 @@ Visual Studio'da `NebimLab.Api` başlangıç projesini ve `http` başlatma profi
 Panelde ürün ekleme ve düzenleme, `Admin` rolüne açıktır. Düzenleme formu ürünü API'den yeniden okur. Yerel fiyat girişinde ondalık ayırıcı olarak virgül veya nokta kullanılabilir. API doğrulama hataları formda gösterilir.
 
 İlk yönetici hesabı için kurulum modu açık olmalıdır. Uygulamayı ilk kez kendiniz başlatıyorsanız PowerShell'de `$env:LocalPanel__AllowSetup = 'true'` ayarını yapın, API'yi başlatın ve panelde kullanıcı adı ile en az 12 karakterli bir parola belirleyin. İlk hesap oluşturulunca kurulum kapanır. Hesabın parola özeti yerel kullanıcı profilindeki `NebimLab/panel-accounts.json` dosyasında tutulur. Sonraki çalıştırmalarda kurulum ayarı gerekmez.
+
+### Paneli Chromium ile doğrulama
+
+Node.js 24 ile çözüm kökünden aşağıdaki komutları çalıştırın. Test ayrı bir loopback Kestrel sunucusu, boş SQLite veritabanı ve geçici hesap dosyası açar. GitHub Actions bu testi çalıştırır. Yerelde `NebimLab_TestBrowserScript` tanımlıysa `dotnet test` tarayıcı senaryosunu da çalıştırır.
+
+```powershell
+npm ci --prefix tools/panel-smoke
+npm run install:chromium --prefix tools/panel-smoke
+$env:NebimLab_TestBrowserScript = (Resolve-Path tools/panel-smoke/panel-workflow.cjs).Path
+dotnet test NebimLab.sln -c Release --filter FullyQualifiedName~ChromiumCompletesTheLocalPanelWorkflow
+```
+
+### SQL Server eşzamanlılık testleri
+
+Test, iki sipariş isteği aynı stok sürümünü okuduktan sonra ikisinin de yazmasını sağlar. Farklı anahtarlarda `201` ve `409`, aynı `Idempotency-Key` ile `201` ve `200` bekler. İki durumda da tek sipariş ve tek rezervasyon hareketi kalır. İki süre dolumu görevinin kendi aralarında ve elle iptalle yarıştığı senaryolar da stoğun bir kez iade edildiğini ve süresi dolmamış rezervasyonun korunduğunu doğrular.
+
+Aynı barkodla ürün ekleme senaryosu, iki isteğin de barkod ön kontrolünü geçmesini sağlar. Benzersiz indeks sayesinde bir istek `201`, diğeri `409` döndürür. Veritabanında tek ürün ve tek açılış stok hareketi kalır.
+
+Yerel SQL Server örneğiniz için aşağıdaki komutları çalıştırın. Test bağlantıyı açmadan önce yerel `tempdb` hedefini ve Windows kimlik doğrulamasını denetler. Açılan bağlantıda shared memory ve `tempdb` tekrar doğrulanır. Her koşu kendi şemasını ve kullanıcısını oluşturur. Şema sahipliği doğrulanamazsa temizlik durur. Windows hesabının `tempdb` üzerinde bu nesneleri oluşturma ve kaldırma yetkisi olmalıdır. Ayar tanımlı olmadığında bu SQL Server senaryoları atlanır.
+
+```powershell
+$env:NebimLab_TestSqlServer = 'Server=lpc:localhost;Database=tempdb;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
+dotnet test NebimLab.sln -c Release --filter 'FullyQualifiedName~SqlServerOrderConcurrencyTests|FullyQualifiedName~SqlServerProductConcurrencyTests'
+```
 
 ## Kimlik doğrulama
 
@@ -92,7 +118,9 @@ Yerel entegrasyon testi için `NebimLab_TestRedis` ortam değişkenini izole Red
 
 ## Kategoriler ve stok hareketleri
 
-- `POST /api/categories` kategoriyi oluşturur, `GET /api/categories/{id}` ayrıntısını döndürür. Ürün oluşturma ve PUT gövdesinde `categoryId` isteğe bağlıdır. PUT tam güncellemedir ve alan eksikse veya `null` ise kategori bağlantısını kaldırır. Ürün listesi `categoryId` ile filtrelenebilir.
+Yerel ürün panelinde kategoriye göre filtreleyebilir ve ürün formunda kategori seçebilirsiniz. `Admin` rolü **Yeni kategori** düğmesiyle kategori ekler. `Admin` ve `Warehouse` rolleri ürün satırındaki **Stok** düğmesinden giriş ve çıkış kaydeder, hareket geçmişini ve her hareketten sonraki bakiyeyi görüntüler.
+
+- `GET /api/categories` kategorileri ada göre listeler. `POST /api/categories` kategoriyi oluşturur, `GET /api/categories/{id}` ayrıntısını döndürür. Ürün oluşturma ve PUT gövdesinde `categoryId` isteğe bağlıdır. PUT tam güncellemedir ve alan eksikse veya `null` ise kategori bağlantısını kaldırır. Ürün listesi `categoryId` ile filtrelenebilir.
 - `POST /api/products/{id}/stock-movements` pozitif `quantityDelta` ile stok girişi, negatif değer ile stok çıkışı kaydeder. Sıfır `400`, sonuç negatifse veya tam sayı sınırını aşıyorsa `409` döner. PUT ile stok değişiklikleri ve pozitif ilk stok da geçmişe eklenir.
 - `GET /api/products/{id}/stock-movements` geçmişi en yeni kayıttan başlayarak döndürür. `pageSize` varsayılanı 20, üst sınırı 100. Sonraki sayfa için son kaydın `id` değerini `beforeId` olarak kullanın.
 - Ürün silme, ürünü katalogdan kaldırır ve geçmişi korur. Arşivlenen ürüne yeni hareket eklenemez. Barkod yeni bir aktif üründe kullanılabilir.
@@ -101,6 +129,9 @@ Yerel entegrasyon testi için `NebimLab_TestRedis` ortam değişkenini izole Red
 
 ## Sipariş ve stok rezervasyonu
 
+Yerel panelde [Siparişler](http://127.0.0.1:5209/panel/orders.html) ekranı son kayıtları ve rezervasyon süresini gösterir. `Admin` ve `Sales` stoktaki ürünlerle sipariş oluşturabilir ve rezervasyonu iptal edebilir. `Admin` ve `Warehouse` aktif rezervasyonu tamamlayabilir. Kayıt sonucu belirsiz kalırsa panel aynı istek gövdesi ve aynı `Idempotency-Key` ile yeniden denemeyi sunar.
+
+- `GET /api/orders` son siparişleri azalan kimlik sırasıyla listeler. `status`, `beforeId` ve `pageSize` isteğe bağlıdır.
 - `POST /api/orders` en fazla 50 farklı ürün içeren bir sipariş alır. Her kalemde `productId` ve pozitif `quantity`, istek başlığında boş olmayan bir UUID biçiminde `Idempotency-Key` gönderilir. İlk istek `201`, aynı anahtar ve kalemlerle tekrar `200`, aynı anahtarla değişen içerik `409` döndürür.
 - `GET /api/orders/{id}` siparişi ve sipariş anındaki birim fiyatları gösterir.
 - `POST /api/orders/{id}/cancel` rezervasyonu serbest bırakır. `POST /api/orders/{id}/fulfill` rezervasyonu tamamlar. Tekrarlanan aynı durum komutu stokta ikinci bir değişiklik yapmaz. Tamamlanan ve iptal edilen siparişler arasında geçiş yapılamaz.
@@ -120,6 +151,18 @@ Bozuk mesajlar `<önek>.order.reserved.v1.dead` kuyruğuna yönlendirilir. Tüke
 Mesajlaşma varsayılan olarak kapalı. `AddOrderMessaging` migration'ı geliştirme SQL Server'ına doğrulanmış yedek sonrasında uygulandı. `OrderMessaging__Enabled=true` ve `ConnectionStrings__RabbitMq` ile özellik etkinleştirilir. `OrderMessaging__QueuePrefix` ayarı aynı broker üzerinde ortamları ayırır ve varsayılanı `nebimlab` değeridir. RabbitMQ bağlantı bilgisini güvenli yapılandırmada saklayın.
 
 Yerel RabbitMQ entegrasyon testi için `NebimLab_TestRabbitMq` değişkenini izole broker adresine ayarlayın. Bu değişken yoksa yalnızca gerçek broker testi atlanır. SQLite ile yapılan transaction ve yeniden deneme testleri çalışmaya devam eder.
+
+Mesajlaşma açıkken `Combined` ve `Worker` rolleri, `NebimLab.OrderMessaging` meter'ına yaklaşık 30 saniyede bir ölçüm alır. `nebimlab.order_messaging.outbox.pending` henüz yayın onayı SQL'e kaydedilmemiş olayları, `nebimlab.order_messaging.dlq.ready` DLQ'da teslim bekleyen mesajları sayar. Kaynak erişilemezse ilgili ölçüm geçici olarak görünmez ve loga bir uyarı yazılır. DLQ okunurken mesaj teslim alınmaz. Birden fazla worker aynı kuyruk ve veritabanını izliyorsa bu değerleri toplamak yerine tek örneği izleyin.
+
+```powershell
+dotnet-counters monitor --process-id <pid> --counters NebimLab.OrderMessaging
+```
+
+### Outbox ve tüketici kayıtları için saklama
+
+- Outbox olayı, yayın onayının SQL'e yazılmasından en az **30 gün** sonra ve aynı olay, sipariş ve rezervasyon zamanına ait tüketici kaydı varsa silinebilir. Bekleyen ve tüketici kaydıyla eşleşmeyen olaylar saklanır.
+- Tüketici kaydı, alınmasından ve olayın oluşmasından en az **90 gün** sonra, ilgili outbox satırı yoksa silinebilir. Kayıt temizlendikten sonra gelen eski bir mesajın işlenmesi için eşleşen bir outbox olayı gerekir. Bu kural, geç kalmış ilk teslimin işlenmesine izin verir ve temizlenmiş bir olayın tekrar kayıt oluşturmasını engeller.
+- Temizlik varsayılan olarak kapalıdır. Yetkili bir bakımda `OrderMessaging__RetentionCleanupEnabled=true` ile `Combined` veya `Worker` rolünde açılabilir. İş SQL Server'da açılışta ve yaklaşık saatte bir, her tablo için en eski uygun 500 kaydı işler. DLQ mesajları bu iş tarafından silinmez.
 
 ### Süresi dolan rezervasyonların otomatik serbest bırakılması
 

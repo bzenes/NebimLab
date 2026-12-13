@@ -16,8 +16,20 @@ internal static class LocalPanelEndpoints
         panel.MapGet("/session", async (HttpContext context, IAuthorizationService authorization) =>
         {
             var writeAccess = await authorization.AuthorizeAsync(context.User, ApiSecurity.CatalogWrite);
+            var stockAccess = await authorization.AuthorizeAsync(context.User, ApiSecurity.StockManage);
+            var orderRead = await authorization.AuthorizeAsync(context.User, ApiSecurity.OrderRead);
+            var orderPlace = await authorization.AuthorizeAsync(context.User, ApiSecurity.OrderPlace);
+            var orderFulfill = await authorization.AuthorizeAsync(context.User, ApiSecurity.OrderFulfill);
             context.Response.Headers.CacheControl = "no-store";
-            return Results.Ok(new { CanWrite = writeAccess.Succeeded, UserName = context.User.Identity?.Name });
+            return Results.Ok(new
+            {
+                CanWrite = writeAccess.Succeeded,
+                CanManageStock = stockAccess.Succeeded,
+                CanReadOrders = orderRead.Succeeded,
+                CanPlaceOrders = orderPlace.Succeeded,
+                CanFulfillOrders = orderFulfill.Succeeded,
+                UserName = context.User.Identity?.Name
+            });
         }).RequireAuthorization(ApiSecurity.CatalogRead);
 
         var auth = panel.MapGroup("/auth");

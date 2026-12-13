@@ -375,6 +375,23 @@ public class ProductsApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CategoriesAreListedByNameThenId()
+    {
+        using var first = await _client.PostAsJsonAsync("/api/categories", new { name = "Lighting" });
+        using var second = await _client.PostAsJsonAsync("/api/categories", new { name = "Accessories" });
+        using var third = await _client.PostAsJsonAsync("/api/categories", new { name = "Lighting" });
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, second.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, third.StatusCode);
+
+        var categories = await _client.GetFromJsonAsync<List<CategoryDto>>("/api/categories");
+
+        Assert.NotNull(categories);
+        Assert.Equal(new[] { "Accessories", "Lighting", "Lighting" }, categories.Select(item => item.Name));
+        Assert.True(categories[1].Id < categories[2].Id);
+    }
+
+    [Fact]
     public async Task StockHistory_RecordsAllChangesAndSurvivesArchive()
     {
         var product = new ProductPayload("Desk lamp", "STOCK-1", 10m, 5);

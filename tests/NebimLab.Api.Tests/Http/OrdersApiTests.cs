@@ -116,6 +116,28 @@ public sealed class OrdersApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task RecentOrdersCanBeFilteredAndPagedById()
+    {
+        var product = await CreateProductAsync("ORDER-LIST", 5);
+        using var first = await PostOrderAsync(Guid.NewGuid(), [new(product, 1)]);
+        using var second = await PostOrderAsync(Guid.NewGuid(), [new(product, 2)]);
+        first.EnsureSuccessStatusCode();
+        second.EnsureSuccessStatusCode();
+        var oldest = (await first.Content.ReadFromJsonAsync<OrderDto>())!;
+        var newest = (await second.Content.ReadFromJsonAsync<OrderDto>())!;
+        using var cancel = await _client.PostAsync($"/api/orders/{oldest.Id}/cancel", null);
+        cancel.EnsureSuccessStatusCode();
+
+        var recent = await _client.GetFromJsonAsync<List<OrderSummaryDto>>("/api/orders?pageSize=1");
+        var latest = Assert.Single(recent!);
+        Assert.Equal((newest.Id, OrderStatus.Reserved, 1), (latest.Id, latest.Status, latest.ItemCount));
+        var older = await _client.GetFromJsonAsync<List<OrderSummaryDto>>($"/api/orders?beforeId={latest.Id}&status=Cancelled");
+        Assert.Equal(oldest.Id, Assert.Single(older!).Id);
+        using var invalid = await _client.GetAsync("/api/orders?pageSize=51");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+    }
+
+    [Fact]
     public async Task MissingKeyAndDuplicateLinesAreRejected()
     {
         using var missingKey = await PostOrderAsync(null, [new(1, 1)]);

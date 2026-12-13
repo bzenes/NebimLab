@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net.Http.Headers;
 using System.Net;
 using Microsoft.AspNetCore.Builder;
@@ -5,9 +6,11 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -16,9 +19,14 @@ using NebimLab.Api.Data;
 namespace NebimLab.Api.Tests.Infrastructure;
 
 internal sealed class ProductApiFactory(
-    SqliteConnection connection, bool signInAsAdmin = true, bool configureTestTrust = true)
+    Action<DbContextOptionsBuilder> configureDatabase, bool signInAsAdmin = true, bool configureTestTrust = true)
     : WebApplicationFactory<Program>
 {
+    public ProductApiFactory(SqliteConnection connection, bool signInAsAdmin = true, bool configureTestTrust = true)
+        : this(options => options.UseSqlite(connection), signInAsAdmin, configureTestTrust)
+    {
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -39,7 +47,14 @@ internal sealed class ProductApiFactory(
             services.AddSingleton<IStartupFilter, TestLoopbackConnection>();
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
             services.RemoveAll<DbContextOptions<AppDbContext>>();
-            services.AddDbContext<AppDbContext>(options => options.UseSqlite(connection));
+            services.AddDbContext<AppDbContext>(options =>
+            {
+                configureDatabase(options);
+                var interceptors = options.Options.FindExtension<CoreOptionsExtension>()?.Interceptors;
+                var boundary = new TestDatabaseBoundary(interceptors?.Any(item => item is SqlServerTestSchema) == true);
+                boundary.VerifyConfiguration(RelationalOptionsExtension.Extract(options.Options));
+                options.AddInterceptors(boundary);
+            });
             if (configureTestTrust)
             {
                 services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
@@ -72,5 +87,59 @@ internal sealed class ProductApiFactory(
             });
             next(app);
         };
+    }
+
+    private sealed class TestDatabaseBoundary(bool hasSqlServerFixture) : DbConnectionInterceptor
+    {
+        public void VerifyConfiguration(RelationalOptionsExtension options)
+        {
+            if (options.GetType().Assembly.GetName().Name == "Microsoft.EntityFrameworkCore.Sqlite")
+            {
+                VerifySqlite(options.Connection?.ConnectionString ?? options.ConnectionString);
+                return;
+            }
+            if (options.GetType().Assembly.GetName().Name != "Microsoft.EntityFrameworkCore.SqlServer" || !hasSqlServerFixture)
+            {
+                throw NoTestDatabase();
+            }
+        }
+
+        public override InterceptionResult ConnectionOpening(DbConnection connection, ConnectionEventData eventData,
+            InterceptionResult result)
+        {
+            Verify(connection);
+            return result;
+        }
+
+        public override ValueTask<InterceptionResult> ConnectionOpeningAsync(DbConnection connection,
+            ConnectionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(ConnectionOpening(connection, eventData, result));
+
+        private void Verify(DbConnection connection)
+        {
+            if (connection is SqlConnection && hasSqlServerFixture)
+            {
+                return;
+            }
+            if (connection is not SqliteConnection)
+            {
+                throw NoTestDatabase();
+            }
+            VerifySqlite(connection.ConnectionString);
+        }
+
+        private static InvalidOperationException NoTestDatabase() =>
+            new("API tests require an isolated SQL Server fixture or in-memory SQLite.");
+
+        private static void VerifySqlite(string? connectionString)
+        {
+            var settings = new SqliteConnectionStringBuilder(connectionString);
+            if (settings.DataSource != ":memory:" && (settings.Mode != SqliteOpenMode.Memory ||
+                string.IsNullOrEmpty(settings.DataSource) ||
+                settings.DataSource.Any(character => !(char.IsAsciiLetterOrDigit(character) || character is '-' or '_'))))
+            {
+                throw new InvalidOperationException("API tests only allow in-memory SQLite databases.");
+            }
+        }
     }
 }

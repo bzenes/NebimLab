@@ -7,7 +7,7 @@ namespace NebimLab.Api.Infrastructure.Messaging;
 internal sealed class RabbitOrderBroker(IConfiguration configuration, IOptions<OrderMessagingOptions> options)
 {
     public string Queue => $"{options.Value.QueuePrefix}.{OrderReservedEvent.EventType}";
-    private string DeadLetterQueue => $"{Queue}.dead";
+    public string DeadLetterQueue => $"{Queue}.dead";
 
     public Task<IConnection> ConnectAsync(string role, CancellationToken cancellationToken)
     {

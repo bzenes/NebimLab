@@ -70,6 +70,10 @@ public sealed class OrderService(IOrderStore store, TimeProvider clock)
     public Task<Order?> GetAsync(long id, CancellationToken cancellationToken) =>
         store.FindByIdAsync(id, cancellationToken);
 
+    public Task<IReadOnlyList<OrderSummary>> GetRecentAsync(
+        long? beforeId, OrderStatus? status, int limit, CancellationToken cancellationToken) =>
+        store.FindRecentAsync(beforeId, status, limit, cancellationToken);
+
     public async Task<Order?> ChangeStatusAsync(long id, OrderStatus target, CancellationToken cancellationToken)
     {
         var order = await store.FindForUpdateAsync(id, cancellationToken);

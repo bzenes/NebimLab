@@ -12,6 +12,23 @@ namespace NebimLab.Api.Infrastructure.Orders;
 public sealed class EfOrderStore(AppDbContext context, ProductDetailCache? cache = null,
     IOptions<OrderMessagingOptions>? messaging = null) : IOrderStore
 {
+    public async Task<IReadOnlyList<OrderSummary>> FindRecentAsync(
+        long? beforeId, OrderStatus? status, int limit, CancellationToken cancellationToken)
+    {
+        var query = context.Orders.AsNoTracking();
+        if (beforeId is long cursor)
+        {
+            query = query.Where(order => order.Id < cursor);
+        }
+        if (status is OrderStatus filter)
+        {
+            query = query.Where(order => order.Status == filter);
+        }
+        return await query.OrderByDescending(order => order.Id).Take(limit)
+            .Select(order => new OrderSummary(order.Id, order.Status, order.CreatedAtUtc, order.ExpiresAtUtc, order.Items.Count))
+            .ToListAsync(cancellationToken);
+    }
+
     public Task<Order?> FindByKeyAsync(Guid key, CancellationToken cancellationToken) =>
         Orders.AsNoTracking().SingleOrDefaultAsync(item => item.IdempotencyKey == key, cancellationToken);
 
