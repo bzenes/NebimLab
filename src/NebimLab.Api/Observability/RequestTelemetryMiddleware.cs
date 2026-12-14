@@ -4,7 +4,7 @@ using NebimLab.Api.Errors;
 
 namespace NebimLab.Api.Observability;
 
-internal sealed partial class RequestTelemetryMiddleware(RequestDelegate next, ILogger<RequestTelemetryMiddleware> logger)
+internal sealed partial class RequestTelemetryMiddleware(RequestDelegate next, LocalTelemetry telemetry, ILogger<RequestTelemetryMiddleware> logger)
 {
     internal const string TraceHeader = "X-Trace-Id";
 
@@ -29,7 +29,9 @@ internal sealed partial class RequestTelemetryMiddleware(RequestDelegate next, I
             var endpoint = context.Features.Get<IExceptionHandlerFeature>()?.Endpoint ?? context.GetEndpoint();
             var route = (endpoint as RouteEndpoint)?.RoutePattern.RawText ?? "(unmatched)";
             int? status = completed || context.Response.HasStarted ? context.Response.StatusCode : null;
-            LogRequest(logger, context.Request.Method, route, status, Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+            var elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            telemetry.Record(context.Request.Method, route, status, elapsed, traceId);
+            LogRequest(logger, context.Request.Method, route, status, elapsed,
                 traceId, context.RequestAborted.IsCancellationRequested);
         }
     }

@@ -6,7 +6,6 @@ using NebimLab.Api.Interfaces;
 using NebimLab.Api.Infrastructure.Caching;
 using NebimLab.Api.Mapping;
 using NebimLab.Api.Models;
-using NebimLab.Domain.Orders;
 
 namespace NebimLab.Api.Services;
 
@@ -96,65 +95,48 @@ public class ProductService : IProductService
             : _cache.GetOrLoadAsync(id, LoadAsync, cancellationToken);
     }
 
-    public async Task<Product> CreateAsync(Product product)
+    public async Task<Product> CreateAsync(Product product, CancellationToken cancellationToken = default)
     {
-        await EnsureCategoryExistsAsync(product.CategoryId);
-        await EnsureBarcodeAvailableAsync(product.Barcode);
-        RecordStockChange(product, product.StockQuantity, StockMovementSource.OpeningBalance);
-        await _context.Products.AddAsync(product);
-        await SaveProductChangesAsync();
+        await EnsureCategoryExistsAsync(product.CategoryId, cancellationToken);
+        await EnsureBarcodeAvailableAsync(product.Barcode, cancellationToken);
+        product.RecordOpeningBalance();
+        await _context.Products.AddAsync(product, cancellationToken);
+        await SaveProductChangesAsync(cancellationToken);
 
         return product;
     }
 
-    public async Task<Product?> UpdateAsync(int id, Product product)
+    public async Task<Product?> UpdateAsync(int id, Product product, CancellationToken cancellationToken = default)
     {
-        var existingProduct = await _context.Products.SingleOrDefaultAsync(item => item.Id == id);
+        var existingProduct = await _context.Products.SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
 
         if (existingProduct == null)
         {
             return null;
         }
 
-        await EnsureCategoryExistsAsync(product.CategoryId);
-        await EnsureBarcodeAvailableAsync(product.Barcode, id);
-        if (!existingProduct.CanSetAvailableStock(product.StockQuantity))
-        {
-            throw new InvalidStockBalanceException();
-        }
-        existingProduct.Name = product.Name;
-        existingProduct.Barcode = product.Barcode;
-        existingProduct.Price = product.Price;
-        existingProduct.CategoryId = product.CategoryId;
-        var delta = product.StockQuantity - existingProduct.StockQuantity;
-        existingProduct.StockQuantity = product.StockQuantity;
-        existingProduct.TouchStockVersion();
-        RecordStockChange(existingProduct, delta, StockMovementSource.ProductUpdate);
+        await EnsureCategoryExistsAsync(product.CategoryId, cancellationToken);
+        await EnsureBarcodeAvailableAsync(product.Barcode, cancellationToken, id);
+        existingProduct.UpdateDetails(product);
 
-        await SaveProductChangesAsync();
+        await SaveProductChangesAsync(cancellationToken);
 
         await InvalidateDetailAsync(id);
         return existingProduct;
     }
 
-    public async Task<bool> DeleteAsync(int id)
+    public async Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default)
     {
-        var product = await _context.Products.SingleOrDefaultAsync(item => item.Id == id);
+        var product = await _context.Products.SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
 
         if (product == null)
         {
             return false;
         }
 
-        if (product.ReservedQuantity > 0)
-        {
-            throw new OrderConflictException("Aktif stok rezervasyonu bulunan ürün arşivlenemez.");
-        }
+        product.Archive();
 
-        product.IsArchived = true;
-        product.TouchStockVersion();
-
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync(cancellationToken);
 
         await InvalidateDetailAsync(id);
         return true;
@@ -174,15 +156,7 @@ public class ProductService : IProductService
             return null;
         }
 
-        var balance = (long)product.StockQuantity + quantityDelta;
-        if (!product.CanSetAvailableStock(balance))
-        {
-            throw new InvalidStockBalanceException();
-        }
-
-        product.StockQuantity = (int)balance;
-        product.TouchStockVersion();
-        var movement = RecordStockChange(product, quantityDelta, StockMovementSource.Manual)!;
+        var movement = product.AdjustStock(quantityDelta);
         await _context.SaveChangesAsync(cancellationToken);
         await InvalidateDetailAsync(id);
         return new StockMovementDto(
@@ -213,47 +187,29 @@ public class ProductService : IProductService
 
     private Task InvalidateDetailAsync(int id) => _cache?.InvalidateAsync(id) ?? Task.CompletedTask;
 
-    private static StockMovement? RecordStockChange(Product product, int delta, StockMovementSource source)
+    private async Task EnsureCategoryExistsAsync(int? categoryId, CancellationToken cancellationToken)
     {
-        if (delta == 0)
-        {
-            return null;
-        }
-
-        var movement = new StockMovement
-        {
-            QuantityDelta = delta,
-            BalanceAfter = product.StockQuantity,
-            Source = source,
-            OccurredAtUtc = DateTime.UtcNow
-        };
-        product.StockMovements.Add(movement);
-        return movement;
-    }
-
-    private async Task EnsureCategoryExistsAsync(int? categoryId)
-    {
-        if (categoryId is int id && !await _context.Categories.AnyAsync(category => category.Id == id))
+        if (categoryId is int id && !await _context.Categories.AnyAsync(category => category.Id == id, cancellationToken))
         {
             throw new CategoryNotFoundException();
         }
     }
 
-    private async Task EnsureBarcodeAvailableAsync(string barcode, int? excludedProductId = null)
+    private async Task EnsureBarcodeAvailableAsync(string barcode, CancellationToken cancellationToken, int? excludedProductId = null)
     {
         var inUse = await _context.Products.AnyAsync(
-            product => product.Barcode == barcode && product.Id != excludedProductId);
+            product => product.Barcode == barcode && product.Id != excludedProductId, cancellationToken);
         if (inUse)
         {
             throw new DuplicateProductBarcodeException();
         }
     }
 
-    private async Task SaveProductChangesAsync()
+    private async Task SaveProductChangesAsync(CancellationToken cancellationToken)
     {
         try
         {
-            await _context.SaveChangesAsync();
+            await _context.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException exception) when (DuplicateProductBarcodeException.Matches(exception))
         {

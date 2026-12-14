@@ -19,3 +19,14 @@ dotnet ef database update --project src/NebimLab.Api --startup-project src/Nebim
 3. [Siparişler](http://127.0.0.1:5209/panel/orders.html) ekranında **Yeni sipariş** açın, ürün ve miktar seçip stoğu rezerve edin. `Admin` ve `Sales` yeni rezervasyon oluşturabilir ve aktif rezervasyonu iptal edebilir. İptal, ayrılan miktarı kullanılabilir stoğa geri ekler.
 4. Ayrı bir rezervasyonu açıp **Siparişi tamamla** işlemini onaylayın. `Admin` ve `Warehouse` bu işlemi yapabilir. Kullanılabilir stok rezervasyon sırasında düşmüştür ve tamamlamada ikinci kez düşmez.
 5. Üst menüde **Çıkış yap** ile oturumu kapatın. `ReadOnly` rolü ürün ve kategorileri görüntüleyebilir.
+
+## Yönetim ve raporlar
+
+**Admin** hesabıyla [Yönetim](http://127.0.0.1:5209/panel/admin.html) ekranını açın. Yönetim işlemleri yerel panel oturumu gerektirir. Yeni sürümle birlikte önceki çerezler geçersizleşir. Gerekirse tekrar giriş yapın.
+
+- **Genel bakış** stokları ve sipariş durumlarını gösterir. **Yenile** ile güncel veriyi alın. **Stok listesi · Excel** en fazla 50.000 aktif ürünü XLSX olarak indirir. **Özet · PDF / Yazdır** ile açılan pencerede hedef olarak **PDF olarak kaydet** seçin.
+- **Kategoriler** bölümünde adı düzenleyin veya kullanılmayan kategoriyi silin. Aktif ve arşivlenmiş ürün bağlantıları silmeyi engeller.
+- **Kullanıcılar** bölümünde hesap ekleyin, rolü değiştirin, yeni parola belirleyin veya hesabı silin. Parola 12–128 karakterdir. Düzenlemede boş bırakılırsa değişmez. Kendi hesabınızı bu ekrandan değiştiremez veya silemezsiniz. Değiştirilen hesap yeniden giriş yapmalıdır.
+- **İzleme** sürecin HTTP toplamlarını, son 500 isteğin p95 süresini, son 25 isteği, uygulama uyarılarını ve mesajlaşma sayaçlarını gösterir. DLQ örneği yoksa sayı gösterilmez. Sayaç ve olay geçmişi süreç yeniden başlarken sıfırlanır.
+- **Nebim V3** bölümünde örnek varyant dosyasını indirin. Dosyayı seçip aktarımı onaylamak, bağlı olduğunuz yerel veritabanına ürün ekler. Dosya başına en fazla 100 varyant ve 256 KB kabul edilir. Her satırda ürün kodu, açıklama, barkod ve satış fiyatı bulunur. Renk ve beden isteğe bağlıdır. Aktif barkodlar atlanır. Aynı dosyada yinelenen varyantlar veya barkodlar reddedilir.
+- **Ürün kataloğu → Düzenle → Arşivle** ile ürünün stok geçmişini koruyarak aktif listeden kaldırabilirsiniz. Aktif rezervasyon varsa önce iptal veya tamamlama gerekir.

@@ -10,11 +10,11 @@ public interface IProductService
 
     Task<ProductResponseDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
 
-    Task<Product> CreateAsync(Product product);
+    Task<Product> CreateAsync(Product product, CancellationToken cancellationToken = default);
 
-    Task<Product?> UpdateAsync(int id, Product product);
+    Task<Product?> UpdateAsync(int id, Product product, CancellationToken cancellationToken = default);
 
-    Task<bool> DeleteAsync(int id);
+    Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default);
 
     Task<StockMovementDto?> AddStockMovementAsync(int id, int quantityDelta, CancellationToken cancellationToken);
 

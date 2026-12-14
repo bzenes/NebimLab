@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Identity;
 
 namespace NebimLab.Api.Security;
 
-internal sealed record LocalPanelAccount(string UserName, string Role, string PasswordHash);
+internal sealed record LocalPanelAccount(string UserName, string Role, string PasswordHash, string? Revision = null);
 
 internal sealed class LocalPanelAccounts(IConfiguration configuration)
 {
@@ -16,6 +16,73 @@ internal sealed class LocalPanelAccounts(IConfiguration configuration)
         return account with { PasswordHash = new PasswordHasher<LocalPanelAccount>().HashPassword(account, Guid.NewGuid().ToString()) };
     });
 
+    private readonly SemaphoreSlim writes = new(1, 1);
+
+    internal async Task<List<LocalPanelAccount>> ReadAsync(CancellationToken token)
+    {
+        await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        return await JsonSerializer.DeserializeAsync<List<LocalPanelAccount>>(file, cancellationToken: token)
+            ?? throw new InvalidDataException("Invalid account list.");
+    }
+
+    internal async Task<bool> IsCurrentAsync(System.Security.Claims.ClaimsPrincipal user, CancellationToken token)
+    {
+        if (!IsConfigured) return false;
+        var accounts = await ReadAsync(token);
+        return accounts.Any(a => a.UserName == user.Identity?.Name && user.IsInRole(a.Role) &&
+            user.FindFirst("revision")?.Value == (a.Revision ?? "initial"));
+    }
+
+    internal async Task<IResult> ChangeAsync(HttpContext context, string name, string? role,
+        string? password, bool create, CancellationToken token)
+    {
+        await writes.WaitAsync(token);
+        try
+        {
+            using var handle = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.Write,
+                FileShare.None, 1, FileOptions.DeleteOnClose);
+            if (!await IsCurrentAsync(context.User, token)) return Results.Unauthorized();
+            var accounts = await ReadAsync(token);
+            var index = accounts.FindIndex(a => string.Equals(a.UserName, name, StringComparison.OrdinalIgnoreCase));
+            if (create && index >= 0) return Results.Problem(statusCode: 409, detail: "Kullanıcı adı kullanımda.");
+            if (!create && index < 0) return Results.Problem(statusCode: 404, detail: "Kullanıcı bulunamadı.");
+            if (string.Equals(name, context.User.Identity?.Name, StringComparison.OrdinalIgnoreCase))
+                return Results.Problem(statusCode: 409, detail: "Kendi hesabını bu ekrandan değiştiremezsin.");
+
+            if (role is null)
+            {
+                accounts.RemoveAt(index);
+            }
+            else
+            {
+                var account = create ? new LocalPanelAccount(name, role, "") : accounts[index];
+                account = account with { Role = role, Revision = Guid.NewGuid().ToString("N") };
+                if (password is not null)
+                    account = account with { PasswordHash = hasher.HashPassword(account, password) };
+                if (create) accounts.Add(account);
+                else accounts[index] = account;
+            }
+
+            var pending = $"{path}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                await using (var file = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    await JsonSerializer.SerializeAsync(file, accounts, cancellationToken: token);
+                token.ThrowIfCancellationRequested();
+                File.Replace(pending, path, null);
+            }
+            finally
+            {
+                File.Delete(pending);
+            }
+            return Results.NoContent();
+        }
+        finally
+        {
+            writes.Release();
+        }
+    }
+
     internal bool IsConfigured => File.Exists(path);
 
     internal async Task<LocalPanelAccount?> AuthenticateAsync(string userName, string password, CancellationToken cancellationToken)
@@ -23,9 +90,8 @@ internal sealed class LocalPanelAccounts(IConfiguration configuration)
         LocalPanelAccount? account = null;
         if (IsConfigured)
         {
-            await using var file = File.OpenRead(path);
-            var accounts = await JsonSerializer.DeserializeAsync<LocalPanelAccount[]>(file, cancellationToken: cancellationToken);
-            account = accounts?.SingleOrDefault(value => value.UserName.Equals(userName, StringComparison.OrdinalIgnoreCase));
+            var accounts = await ReadAsync(cancellationToken);
+            account = accounts.SingleOrDefault(value => value.UserName.Equals(userName, StringComparison.OrdinalIgnoreCase));
         }
 
         var checkedAccount = account ?? dummy.Value;

@@ -6,7 +6,7 @@ namespace NebimLab.Api.Mapping;
 
 public static class ProductMappingExtensions
 {
-    internal static Expression<Func<Product, ProductResponseDto>> ResponseProjection { get; } =
+    public static Expression<Func<Product, ProductResponseDto>> ResponseProjection { get; } =
         product => new ProductResponseDto
         {
             Id = product.Id,

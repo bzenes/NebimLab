@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Yönetim · NebimLab</title>
+    <link rel="stylesheet" href="/panel/catalog.css">
+    <link rel="stylesheet" href="/panel/admin.css">
+    <script type="module" src="/panel/admin.js"></script>
+</head>
+<body>
+    <aside class="sidebar">
+        <a class="brand" href="/panel/"><span class="brand-mark">N</span>NebimLab</a>
+        <nav aria-label="Ana menü">
+            <a href="/panel/">Ürün kataloğu</a>
+            <a href="/panel/orders.html">Siparişler</a>
+            <a class="nav-active" aria-current="page" href="/panel/admin.html">Yönetim</a>
+        </nav>
+    </aside>
+    <main>
+        <header class="main-header">
+            <div><small>NebimLab · Yerel işletim</small><h1>Yönetim</h1></div>
+            <div class="header-actions">
+                <button id="refresh" class="secondary">Yenile</button>
+                <button id="logout" class="secondary">Çıkış yap</button>
+            </div>
+        </header>
+        <p id="notice" role="status" hidden></p>
+        <div id="workspace" hidden>
+            <div class="tabs">
+                <button data-view="summary" aria-pressed="true">Genel bakış</button>
+                <button data-view="categories">Kategoriler</button>
+                <button data-view="users">Kullanıcılar</button>
+                <button data-view="monitor">İzleme</button>
+                <button data-view="simulation">Nebim V3</button>
+            </div>
+            <section id="summary">
+                <div class="heading"><h2>Stok ve sipariş raporu</h2><time id="timestamp"></time></div>
+                <div class="tiles" id="totals"></div>
+                <div class="sheet">
+                    <h2>Sipariş dağılımı</h2>
+                    <div id="chart"></div>
+                </div>
+                <div class="header-actions">
+                    <button id="excel">Stok listesi · Excel</button>
+                    <button id="pdf" class="secondary">Özet · PDF / Yazdır</button>
+                </div>
+            </section>
+            <section id="categories" hidden>
+                <h2>Kategoriler</h2>
+                <p>Aktif veya arşivlenmiş ürünlere bağlı kategoriler silinemez.</p>
+                <div class="sheet" id="category-list"></div>
+            </section>
+            <section id="users" hidden>
+                <div class="heading"><h2>Yerel hesaplar</h2><button id="add-user">Kullanıcı ekle</button></div>
+                <p>Rol veya parola değiştiğinde kullanıcının açık oturumları sona erer.</p>
+                <div class="sheet" id="user-list"></div>
+            </section>
+            <section id="monitor" hidden>
+                <h2>Uygulama izleme</h2>
+                <p>Bu API süreci başladığından beri toplamlar ve son 500 isteğin p95 süresi.</p>
+                <div class="tiles" id="metrics"></div>
+                <p id="dead-letters"></p>
+                <div class="sheet">
+                    <h2>Uygulama uyarıları ve hataları</h2>
+                    <div id="warnings"></div>
+                </div>
+                <div class="sheet">
+                    <h2>Son 25 HTTP isteği</h2>
+                    <div class="table-scroll">
+                        <table><thead><tr><th>Saat</th><th>İstek</th><th>Durum</th><th>ms</th><th>İz kimliği</th></tr></thead>
+                        <tbody id="events"></tbody></table>
+                    </div>
+                </div>
+            </section>
+            <section id="simulation" hidden>
+                <h2>Nebim V3 · Katalog simülasyonu</h2>
+                <p>Örnek JSON dosyasındaki varyantları yerel kataloğa sıfır stokla ekler. Mevcut aktif barkodlar atlanır. Gerçek ERP bağlantısı kurulmaz.</p>
+                <a href="/panel/variants.json" download>Örnek dosyayı indir</a>
+                <form class="sheet" id="import">
+                    <label>Varyant dosyası<input type="file" accept=".json" required></label>
+                    <button>Ürünleri aktar</button>
+                </form>
+            </section>
+        </div>
+        <dialog class="product-dialog" id="editor" aria-labelledby="title">
+            <form id="edit-form">
+                <header class="dialog-header"><h2 id="title"></h2></header>
+                <div class="stack">
+                    <label><span id="label"></span><input id="name" required autocomplete="off"></label>
+                    <label id="role-field">Rol<select id="role"><option>ReadOnly</option><option>Sales</option><option>Warehouse</option><option>Admin</option></select></label>
+                    <label id="password-field"><span id="hint"></span><input id="password" type="password" minlength="12" maxlength="128" autocomplete="new-password"></label>
+                    <p role="alert" id="error" hidden></p>
+                </div>
+                <footer class="dialog-actions">
+                    <button type="button" class="secondary" id="cancel">Vazgeç</button>
+                    <button>Kaydet</button>
+                </footer>
+            </form>
+        </dialog>
+    </main>
+</body>
+</html>

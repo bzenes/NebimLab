@@ -1,4 +1,4 @@
-export function createProductEditor({ send, onSaved, onExpired }) {
+export function createProductEditor({ send, onSaved, onArchived, onExpired }) {
     const dialog = document.querySelector("#product-dialog");
     const form = document.querySelector("#product-form");
     const title = document.querySelector("#editor-title");
@@ -6,6 +6,7 @@ export function createProductEditor({ send, onSaved, onExpired }) {
     const feedback = document.querySelector("#editor-feedback");
     const close = document.querySelector("#close-editor");
     const cancel = document.querySelector("#cancel-editor");
+    const archive = document.querySelector("#archive");
     const save = document.querySelector("#save-product");
     const fields = [...form.querySelectorAll("input, select")];
     let productId = null;
@@ -31,6 +32,8 @@ export function createProductEditor({ send, onSaved, onExpired }) {
     }
 
     function setControls() {
+        archive.hidden = productId === null || !loaded;
+        archive.disabled = saving;
         save.disabled = !loaded || saving;
         cancel.disabled = saving;
         close.disabled = saving;
@@ -185,6 +188,26 @@ export function createProductEditor({ send, onSaved, onExpired }) {
     dialog.addEventListener("close", () => {
         if (!dialog.open) {
             activeRead?.abort();
+        }
+    });
+    archive.addEventListener("click", async () => {
+        if (!loaded || saving || !productId || !confirm("Ürün katalogdan kaldırılacak. Stok geçmişi korunacak. Arşivlensin mi?")) return;
+        saving = true;
+        setControls();
+        try {
+            const response = await send(`/api/products/${productId}`, { method: "DELETE" });
+            if (response.status === 401) return onExpired();
+            if (!response.ok) {
+                showFeedback((await response.json()).detail || "Ürün arşivlenemedi.", true);
+                return;
+            }
+            dialog.close();
+            onArchived();
+        } catch {
+            showFeedback("İşlem doğrulanamadı. Kataloğu yenileyin.", true);
+        } finally {
+            saving = false;
+            setControls();
         }
     });
     cancel.addEventListener("click", () => dialog.close());

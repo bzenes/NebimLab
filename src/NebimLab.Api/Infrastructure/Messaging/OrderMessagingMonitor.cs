@@ -16,6 +16,15 @@ internal sealed class OrderMessagingMonitor(IServiceScopeFactory scopes, RabbitO
     private long _pendingOutbox = Unavailable;
     private long _readyDeadLetters = Unavailable;
 
+    internal long? ReadyDeadLetters
+    {
+        get
+        {
+            var count = Interlocked.Read(ref _readyDeadLetters);
+            return count == Unavailable ? null : count;
+        }
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (DeploymentRoles.Read(configuration) == DeploymentRole.Api || !options.Value.Enabled)

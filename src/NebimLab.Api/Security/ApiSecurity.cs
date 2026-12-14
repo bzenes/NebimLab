@@ -16,6 +16,7 @@ internal static class ApiSecurity
     internal const string OrderFulfill = nameof(OrderFulfill);
 
     internal const string Admin = "Admin";
+    internal static readonly string[] Roles = [Admin, Sales, Warehouse, ReadOnly];
     private const string Warehouse = "Warehouse";
     private const string Sales = "Sales";
     private const string ReadOnly = "ReadOnly";
@@ -86,6 +87,13 @@ internal static class ApiSecurity
                 options.SlidingExpiration = false;
                 options.Events = new CookieAuthenticationEvents
                 {
+                    OnValidatePrincipal = async context =>
+                    {
+                        var accounts = context.HttpContext.RequestServices.GetRequiredService<LocalPanelAccounts>();
+                        if (context.Principal is null ||
+                            !await accounts.IsCurrentAsync(context.Principal, context.HttpContext.RequestAborted))
+                            context.RejectPrincipal();
+                    },
                     OnRedirectToLogin = context =>
                     {
                         context.Response.StatusCode = StatusCodes.Status401Unauthorized;

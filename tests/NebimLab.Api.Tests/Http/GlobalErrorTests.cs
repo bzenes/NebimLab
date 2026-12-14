@@ -114,9 +114,9 @@ public class GlobalErrorTests
 
         public Task<ProductResponseDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
-        public Task<Product> CreateAsync(Product product) => throw new NotSupportedException();
-        public Task<Product?> UpdateAsync(int id, Product product) => throw new NotSupportedException();
-        public Task<bool> DeleteAsync(int id) => throw new NotSupportedException();
+        public Task<Product> CreateAsync(Product product, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Product?> UpdateAsync(int id, Product product, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<StockMovementDto?> AddStockMovementAsync(int id, int quantityDelta, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
         public Task<IReadOnlyList<StockMovementDto>?> GetStockMovementsAsync(

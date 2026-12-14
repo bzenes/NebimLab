@@ -1,5 +1,6 @@
 using NebimLab.Domain.Orders;
 
+// Keep the existing EF model identity for migration compatibility.
 namespace NebimLab.Api.Models;
 
 public sealed class StockMovement

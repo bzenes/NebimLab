@@ -4,6 +4,7 @@ using NebimLab.Api.Infrastructure.SupplierCatalog;
 using NebimLab.Api.Services;
 using NebimLab.Application.Orders;
 using NebimLab.Domain.Orders;
+using NebimLab.Domain.Catalog;
 
 namespace NebimLab.Api.Errors;
 

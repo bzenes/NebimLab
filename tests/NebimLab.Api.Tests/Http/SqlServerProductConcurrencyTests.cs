@@ -64,14 +64,4 @@ public sealed class SqlServerProductConcurrencyTests
             (opening.ProductId, opening.QuantityDelta, opening.BalanceAfter, opening.Source));
     }
 
-    private sealed class SqlServerFactAttribute : FactAttribute
-    {
-        public SqlServerFactAttribute()
-        {
-            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SqlServerTestSchema.ConnectionSetting)))
-            {
-                Skip = $"Set {SqlServerTestSchema.ConnectionSetting} to a SQL Server tempdb connection.";
-            }
-        }
-    }
 }

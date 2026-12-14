@@ -17,6 +17,7 @@
         <nav aria-label="Ana menü">
             <a class="nav-active" href="/panel/" aria-current="page">Ürün kataloğu</a>
             <a href="/panel/orders.html" id="orders-link" hidden>Siparişler</a>
+            <a href="/panel/admin.html" id="admin-link" hidden>Yönetim</a>
             <a href="/swagger">API belgeleri <span aria-hidden="true">↗</span></a>
         </nav>
     </aside>
@@ -151,6 +152,7 @@
                 </div>
             </div>
             <footer class="dialog-actions">
+                <button type="button" class="secondary" id="archive" hidden>Arşivle</button>
                 <button type="button" class="secondary" id="cancel-editor">Vazgeç</button>
                 <button type="submit" id="save-product">Ürünü ekle</button>
             </footer>

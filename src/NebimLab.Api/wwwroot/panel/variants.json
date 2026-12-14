@@ -1,0 +1,4 @@
+[
+  { "itemCode": "TS-001", "itemDescription": "Pamuklu tişört", "colorCode": "MAVİ", "itemDim1Code": "S", "barcode": "V3-001-S", "salePrice": 220.50 },
+  { "itemCode": "TS-001", "itemDescription": "Pamuklu tişört", "colorCode": "MAVİ", "itemDim1Code": "M", "barcode": "V3-001-M", "salePrice": 225 }
+]

@@ -27,6 +27,91 @@ public sealed class LocalPanelLoginTests : IDisposable
     private readonly string accountFile = Path.Combine(Path.GetTempPath(), $"nebimlab-accounts-{Guid.NewGuid():N}.json");
 
     [Fact]
+    public async Task AdminCanManageAccountsAndRevokeActiveSessions()
+    {
+        await using var sqlite = new SqliteConnection("Data Source=:memory:");
+        await using var baseFactory = new ProductApiFactory(sqlite, signInAsAdmin: false);
+        await using var factory = Configure(baseFactory, allowSetup: true);
+        using var admin = CreateClient(factory);
+        using var viewer = CreateClient(factory);
+        const string path = "/api/panel/admin/users";
+        var root = new { userName = "Root", password = TestPassword };
+        var user = new { userName = "Viewer", password = TestPassword, role = "ReadOnly" };
+        (await PostAsync(admin, "/api/panel/auth/setup", root, await ReadFormAsync(admin))).EnsureSuccessStatusCode();
+        var csrf = await ReadFormAsync(admin);
+        (await PostAsync(admin, path, user, csrf)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await PostAsync(admin, path, user, csrf)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(admin, path, user with { role = "Unknown" }, csrf)).StatusCode);
+        Assert.DoesNotContain("hash", await admin.GetStringAsync(path), StringComparison.OrdinalIgnoreCase);
+        (await PostAsync(viewer, "/api/panel/auth/login", user, await ReadFormAsync(viewer))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/panel/admin/stock.xlsx")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await PostAsync(admin, path + "/Root", null, csrf, method: HttpMethod.Delete)).StatusCode);
+        (await PostAsync(admin, path + "/Viewer", new { role = "Sales", password = "New-password-222" },
+            csrf, method: HttpMethod.Put)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await viewer.GetAsync(SessionPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await PostAsync(viewer, "/api/panel/auth/login",
+            user, await ReadFormAsync(viewer))).StatusCode);
+        (await PostAsync(viewer, "/api/panel/auth/login", user with { password = "New-password-222" },
+            await ReadFormAsync(viewer))).EnsureSuccessStatusCode();
+        Assert.True((await viewer.GetFromJsonAsync<JsonElement>(SessionPath)).GetProperty("canPlaceOrders").GetBoolean());
+        (await PostAsync(admin, path + "/Viewer", null, csrf, method: HttpMethod.Delete)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await viewer.GetAsync(SessionPath)).StatusCode);
+    }
+
+    [Fact]
+    public async Task SimulatedVariantsAreAtomicIdempotentAndReportedAsTextInExcel()
+    {
+        await using var sqlite = new SqliteConnection("Data Source=:memory:");
+        await sqlite.OpenAsync();
+        await using var baseFactory = new ProductApiFactory(sqlite, signInAsAdmin: false);
+        await using var factory = Configure(baseFactory, allowSetup: true);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.EnsureCreatedAsync();
+        using var admin = CreateClient(factory);
+        var root = new { userName = "Root", password = TestPassword };
+        (await PostAsync(admin, "/api/panel/auth/setup", root, await ReadFormAsync(admin))).EnsureSuccessStatusCode();
+        var csrf = await ReadFormAsync(admin);
+        const string path = "/api/panel/admin/nebim-v3/import";
+        var item = new { itemCode = "AA", itemDescription = "=SUM(1)", barcode = "00012", salePrice = 12.34m,
+            colorCode = "blue", itemDim1Code = "S" };
+        var other = item with { barcode = "00013", itemDim1Code = "L" };
+        var invalid = new[] { item, other with { salePrice = 1.555m } };
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(admin, path, invalid, csrf)).StatusCode);
+        Assert.Empty(await db.Products.ToListAsync());
+        foreach (var created in new[] { 2, 0 })
+        {
+            var response = await PostAsync(admin, path, new[] { item, other }, csrf);
+            response.EnsureSuccessStatusCode();
+            var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(created, result.GetProperty("created").GetInt32());
+        }
+        var report = await admin.GetFromJsonAsync<JsonElement>("/api/panel/admin/overview");
+        Assert.Equal(2, report.GetProperty("stock").GetProperty("empty").GetInt32());
+        Assert.DoesNotContain(TestPassword, report.ToString());
+        Assert.True(report.GetProperty("http").GetProperty("total").GetInt64() > 0);
+        using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(
+            await admin.GetByteArrayAsync("/api/panel/admin/stock.xlsx")));
+        using var sheet = zip.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        var xml = System.Xml.Linq.XDocument.Load(sheet);
+        Assert.DoesNotContain(xml.Descendants(), e => e.Name.LocalName == "f");
+        Assert.Contains(xml.Descendants(), e => e.Name.LocalName == "t" && e.Value == "00012");
+        Assert.Contains(xml.Descendants(), e => e.Name.LocalName == "t" && e.Value.StartsWith("=SUM"));
+        var swagger = await admin.GetFromJsonAsync<JsonElement>("/swagger/v1/swagger.json");
+        var pageSize = swagger.GetProperty("paths").GetProperty("/api/Products").GetProperty("get")
+            .GetProperty("parameters").EnumerateArray().Single(p =>
+                p.GetProperty("name").GetString()!.Equals("PageSize", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(100, pageSize.GetProperty("schema").GetProperty("maximum").GetInt32());
+        var schemas = swagger.GetProperty("components").GetProperty("schemas");
+        Assert.Equal(50, schemas.GetProperty("CreateOrderDto").GetProperty("properties").GetProperty("items").GetProperty("maxItems").GetInt32());
+        var update = swagger.GetProperty("components").GetProperty("schemas").GetProperty("UpdateProductDto");
+        Assert.Contains(update.GetProperty("required").EnumerateArray(), p => p.GetString() == "stockQuantity");
+        Assert.Equal(50, update.GetProperty("properties").GetProperty("barcode").GetProperty("maxLength").GetInt32());
+        Assert.Equal(.01m, update.GetProperty("properties").GetProperty("price").GetProperty("multipleOf").GetDecimal());
+    }
+
+    [Fact]
     public async Task FirstSetupLoginAndLogoutUseCookiesAndRejectCrossOriginWrites()
     {
         await using var sqlite = new SqliteConnection("Data Source=:memory:;Pooling=False");
@@ -256,9 +341,9 @@ public sealed class LocalPanelLoginTests : IDisposable
     private static Task<JsonElement> ReadFormAsync(HttpClient client) => client.GetFromJsonAsync<JsonElement>(FormPath);
 
     private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string path, object? body,
-        JsonElement form, string origin = Origin, Guid? idempotencyKey = null)
+        JsonElement form, string origin = Origin, Guid? idempotencyKey = null, HttpMethod? method = null)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, path);
+        using var request = new HttpRequestMessage(method ?? HttpMethod.Post, path);
         if (body is not null)
         {
             request.Content = JsonContent.Create(body);

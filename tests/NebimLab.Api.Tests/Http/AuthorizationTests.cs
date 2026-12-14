@@ -153,6 +153,8 @@ public sealed class AuthorizationTests
     [InlineData("Sales", "POST", "/api/orders/1/cancel", HttpStatusCode.NotFound)]
     [InlineData("Sales", "POST", "/api/orders/1/fulfill", HttpStatusCode.Forbidden)]
     [InlineData("Sales", "POST", "/api/products/1/stock-movements", HttpStatusCode.Forbidden)]
+    [InlineData("Sales", "PUT", "/api/categories/1", HttpStatusCode.Forbidden)]
+    [InlineData("Warehouse", "DELETE", "/api/categories/1", HttpStatusCode.Forbidden)]
     [InlineData("Admin", "POST", "/api/categories", HttpStatusCode.Created)]
     [InlineData("Unknown", "GET", "/api/products", HttpStatusCode.Forbidden)]
     public async Task Policy_AllowsOnlyAssignedRoles(string role, string method, string route, HttpStatusCode expected)

@@ -243,6 +243,7 @@ async function start() {
             return;
         }
         layout.hidden = false;
+        document.querySelector("#admin-link").hidden = !access.canWrite;
         newOrder.hidden = !access.canPlaceOrders;
         if (access.canPlaceOrders) {
             const draft = connectOrderDraft({

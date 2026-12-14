@@ -24,7 +24,7 @@ using RabbitMQ.Client;
 
 namespace NebimLab.Api.Tests.Http;
 
-public sealed class OrderMessagingTests
+public sealed partial class OrderMessagingTests
 {
     private const string RabbitTestSetting = "NebimLab_TestRabbitMq";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -167,6 +167,9 @@ public sealed class OrderMessagingTests
             await using var secondScope = secondHost.Services.CreateAsyncScope();
             var firstContext = firstScope.ServiceProvider.GetRequiredService<AppDbContext>();
             var secondContext = secondScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            // Keep each verified session open so setup does not reconnect for every order query.
+            await firstContext.Database.OpenConnectionAsync(token);
+            await secondContext.Database.OpenConnectionAsync(token);
             var product = new Product { Name = "Outbox test product", Barcode = "OUTBOX-RACE", StockQuantity = 40, Price = 5m };
             firstContext.Products.Add(product);
             await firstContext.SaveChangesAsync(token);

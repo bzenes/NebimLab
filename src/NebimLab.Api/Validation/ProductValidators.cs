@@ -5,6 +5,12 @@ using NebimLab.Api.Models;
 
 namespace NebimLab.Api.Validation;
 
+internal static class ProductLimits
+{
+    internal const decimal MinimumPrice = 0.01m;
+    internal const decimal MaximumPrice = 999_999_999m;
+}
+
 internal sealed class CreateProductValidator : ProductInputValidator<CreateProductDto>
 {
     public CreateProductValidator() : base(dto => dto.Name, dto => dto.Barcode, dto => dto.Price)
@@ -43,7 +49,7 @@ internal abstract class ProductInputValidator<T> : AbstractValidator<T>
             .WithMessage("Barkod en fazla {MaxLength} karakter olabilir.");
 
         RuleFor(price).Cascade(CascadeMode.Stop)
-            .InclusiveBetween(0.01m, 999_999_999m)
+            .InclusiveBetween(ProductLimits.MinimumPrice, ProductLimits.MaximumPrice)
             .WithMessage("Fiyat 0,01 ile 999.999.999 arasında olmalıdır.")
             .Must(value => value.Scale <= 2)
             .WithMessage("Fiyat en fazla iki ondalık basamak içerebilir.");

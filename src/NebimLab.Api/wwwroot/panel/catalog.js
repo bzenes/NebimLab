@@ -44,6 +44,7 @@ function setSession(connected) {
     connectionStatus.dataset.connected = String(connected);
     logoutButton.hidden = !connected;
     newProductButton.hidden = !connected || !canWrite;
+    document.querySelector("#admin-link").hidden = !connected || !canWrite;
     newCategoryButton.hidden = !connected || !canWrite;
     document.querySelector("#orders-link").hidden = !connected || !canReadOrders;
     actionsHeading.hidden = !connected || !(canWrite || canManageStock);
@@ -206,6 +207,11 @@ async function loadProducts(page) {
 
 const editor = createProductEditor({
     send,
+    onArchived() {
+        catalogFeedback.textContent = "Ürün arşivlendi.";
+        catalogFeedback.hidden = false;
+        loadProducts(1);
+    },
     onSaved(creating, name) {
         catalogFeedback.textContent = creating ? `${name} kataloğa eklendi.` : `${name} güncellendi.`;
         catalogFeedback.hidden = false;

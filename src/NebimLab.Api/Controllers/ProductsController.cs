@@ -66,7 +66,7 @@ public class ProductsController : ControllerBase
             return InvalidProduct(validation);
         }
 
-        var createdProduct = await _productService.CreateAsync(dto.ToEntity());
+        var createdProduct = await _productService.CreateAsync(dto.ToEntity(), HttpContext.RequestAborted);
         var response = createdProduct.ToResponseDto();
 
         return CreatedAtAction(
@@ -87,7 +87,7 @@ public class ProductsController : ControllerBase
             return InvalidProduct(validation);
         }
 
-        var updatedProduct = await _productService.UpdateAsync(id, dto.ToEntity());
+        var updatedProduct = await _productService.UpdateAsync(id, dto.ToEntity(), HttpContext.RequestAborted);
 
         if (updatedProduct == null)
         {
@@ -101,7 +101,7 @@ public class ProductsController : ControllerBase
     [Authorize(Policy = ApiSecurity.CatalogWrite)]
     public async Task<IActionResult> Delete(int id)
     {
-        var isDeleted = await _productService.DeleteAsync(id);
+        var isDeleted = await _productService.DeleteAsync(id, HttpContext.RequestAborted);
 
         if (!isDeleted)
         {

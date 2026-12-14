@@ -1,15 +1,17 @@
 # NebimLab
 
-NebimLab, ürün kataloğu, stok hareketleri, sipariş ve stok rezervasyonunu yöneten bir .NET 10 Web API uygulamasıdır. REST üzerinden tedarikçi kataloğu aktarımı yapar. Nebim V3 entegrasyonu yol haritasındadır.
+NebimLab, ürün kataloğu, stok hareketleri, sipariş ve stok rezervasyonunu yöneten bir .NET 10 Web API uygulamasıdır. REST üzerinden tedarikçi kataloğu aktarımı yapar. Yönetim panelinde Nebim V3 için örnek bir ürün varyantı aktarımını simüle eder.
 
 Uygulama yerel bilgisayarda çalıştırılır. GitHub Actions kaynak kodun derleme ve test doğrulamasını yapar.
+
+[v1.1 değişiklikleri ve doğrulama raporu](docs/RELEASE_1_1.md) · [Yerel kullanım](docs/LOCAL_USE.md)
 
 ## Proje yapısı
 
 - `src/NebimLab.Api` — ASP.NET Core Web API ve EF Core altyapısı. Ürün akışı `IProductService` üzerinden çalışır. Sipariş altyapısı `EfOrderStore` üzerinden mevcut `AppDbContext` ve migration geçmişini kullanır.
-- `src/NebimLab.Application` — Sipariş oluşturma, idempotency ve stok rezervasyonu kullanım senaryoları. Veri erişimi için sipariş akışına özgü `IOrderStore` arayüzünü tanımlar.
-- `src/NebimLab.Domain` — Sipariş modeli, durum geçişleri ve rezervasyonun tamamlanma süresi. HTTP ve EF Core bağımlılığı yoktur.
-- `tests/NebimLab.Api.Tests` — xUnit domain ve mapping birim testleri, EF Core ve HTTP entegrasyon testleri. Veritabanı testleri sentetik veri ve teste özel SQLite in-memory veritabanı kullanır.
+- `src/NebimLab.Application` — Kategori yönetimi, sipariş oluşturma, idempotency ve stok rezervasyonu kullanım senaryoları. Veri erişimi için sipariş akışına özgü `IOrderStore` arayüzünü tanımlar.
+- `src/NebimLab.Domain` — Ürün, kategori, stok hareketi ve sipariş modeli, durum geçişleri ve rezervasyonun tamamlanma süresi. HTTP ve EF Core bağımlılığı yoktur.
+- `tests/NebimLab.Api.Tests` — xUnit domain ve mapping birim testleri, EF Core ve HTTP entegrasyon testleri. Veritabanı testleri sentetik veri ve bellek içi SQLite veya sahipliği doğrulanmış yerel SQL Server test şeması kullanır.
 
 ## Yerel geliştirme
 
@@ -78,6 +80,10 @@ Uygulama açıksa yeniden başlatın. Swagger'da **Authorize** düğmesine tıkl
 
 Dağıtımda `Authentication__Schemes__Bearer__Authority` ve `Authentication__Schemes__Bearer__Audience` ayarlarını güvenilen HTTPS OpenID Connect sağlayıcısına ve bu API'nin hedef kitlesine göre yapılandırın. Sağlayıcı `sub` ve rol claim'lerini içeren, RS256 veya ES256 imzalı erişim token'ları vermelidir. API kullanıcı parolası saklamaz ve token üretmez. Üretim sağlayıcısıyla entegrasyon ve nesne bazında sipariş sahipliği ayrıca ele alınır. CVE-2026-128145 nedeniyle dağıtım ortamında .NET 10.0.16 veya sonraki bir güvenlik yaması kullanın.
 
+## Yerel yönetim
+
+Admin oturumunda **Yönetim** ekranı stok ve sipariş özetini, hesapları, kategorileri, istek ve hata kayıtlarını gösterir. Stoklar Excel dosyasına alınabilir. Özet rapor tarayıcıdan PDF olarak kaydedilebilir.
+
 ## Mevcut durum
 
 Ürün CRUD, DTO mapping, merkezi `ProblemDetails` hata yanıtları, FluentValidation ve barkod çakışmasına verilen `409` yanıtı mevcut. `AddUniqueProductBarcode` migration'ı geliştirme SQL Server veritabanına uygulandı. Barkod sütunu `nvarchar(50) NOT NULL` ve unique index ile korunuyor.
@@ -120,7 +126,7 @@ Yerel entegrasyon testi için `NebimLab_TestRedis` ortam değişkenini izole Red
 
 Yerel ürün panelinde kategoriye göre filtreleyebilir ve ürün formunda kategori seçebilirsiniz. `Admin` rolü **Yeni kategori** düğmesiyle kategori ekler. `Admin` ve `Warehouse` rolleri ürün satırındaki **Stok** düğmesinden giriş ve çıkış kaydeder, hareket geçmişini ve her hareketten sonraki bakiyeyi görüntüler.
 
-- `GET /api/categories` kategorileri ada göre listeler. `POST /api/categories` kategoriyi oluşturur, `GET /api/categories/{id}` ayrıntısını döndürür. Ürün oluşturma ve PUT gövdesinde `categoryId` isteğe bağlıdır. PUT tam güncellemedir ve alan eksikse veya `null` ise kategori bağlantısını kaldırır. Ürün listesi `categoryId` ile filtrelenebilir.
+- `GET /api/categories` kategorileri ada göre listeler. `POST /api/categories` kategoriyi oluşturur, `GET /api/categories/{id}` ayrıntısını döndürür. Admin rolü `PUT /api/categories/{id}` ile adı değiştirebilir. `DELETE /api/categories/{id}` yalnızca kullanılmayan kategorilerde başarılı olur. Aktif veya arşivlenmiş bir ürün bağlantısı varsa `409` döner. Ürün oluşturma ve PUT gövdesinde `categoryId` isteğe bağlıdır. PUT tam güncellemedir ve alan eksikse veya `null` ise kategori bağlantısını kaldırır. Ürün listesi `categoryId` ile filtrelenebilir.
 - `POST /api/products/{id}/stock-movements` pozitif `quantityDelta` ile stok girişi, negatif değer ile stok çıkışı kaydeder. Sıfır `400`, sonuç negatifse veya tam sayı sınırını aşıyorsa `409` döner. PUT ile stok değişiklikleri ve pozitif ilk stok da geçmişe eklenir.
 - `GET /api/products/{id}/stock-movements` geçmişi en yeni kayıttan başlayarak döndürür. `pageSize` varsayılanı 20, üst sınırı 100. Sonraki sayfa için son kaydın `id` değerini `beforeId` olarak kullanın.
 - Ürün silme, ürünü katalogdan kaldırır ve geçmişi korur. Arşivlenen ürüne yeni hareket eklenemez. Barkod yeni bir aktif üründe kullanılabilir.

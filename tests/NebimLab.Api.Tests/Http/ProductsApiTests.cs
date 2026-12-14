@@ -37,6 +37,29 @@ public class ProductsApiTests : IAsyncLifetime
         });
     }
 
+    [Fact]
+    public async Task CategoryRemovalProtectsActiveAndArchivedProducts()
+    {
+        const string path = "/api/categories";
+        var created = await _client.PostAsJsonAsync(path, new { name = "Office" });
+        var category = (await created.Content.ReadFromJsonAsync<CategoryDto>())!;
+        var url = $"{path}/{category.Id}";
+        var rename = await _client.PutAsJsonAsync(url, new { name = " Lamps " });
+        Assert.Equal("Lamps", (await rename.Content.ReadFromJsonAsync<CategoryDto>())!.Name);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PutAsJsonAsync(url, new { name = "  " })).StatusCode);
+        var response = await _client.PostAsJsonAsync(ProductsPath, new
+        {
+            name = "Test", barcode = "0011", price = 3, categoryId = category.Id
+        });
+        var product = (await response.Content.ReadFromJsonAsync<ProductResponseDto>())!;
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.DeleteAsync(url)).StatusCode);
+        (await _client.DeleteAsync($"{ProductsPath}/{product.Id}")).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.DeleteAsync(url)).StatusCode);
+        var spare = (await _client.PostAsJsonAsync(path, new { name = "Empty" })).Headers.Location!;
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync(spare)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.DeleteAsync(spare)).StatusCode);
+    }
+
     public async Task DisposeAsync()
     {
         try

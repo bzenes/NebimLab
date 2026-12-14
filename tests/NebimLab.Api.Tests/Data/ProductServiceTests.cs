@@ -13,6 +13,22 @@ namespace NebimLab.Api.Tests.Data;
 public class ProductServiceTests
 {
     [Fact]
+    public async Task CancelledProductWritesLeaveTheDatabaseUntouched()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+        await db.Database.EnsureCreatedAsync();
+        var service = new ProductService(db);
+        var product = await service.CreateAsync(new Product { Name = "Original", Barcode = "ABC", Price = 1 });
+        var token = new CancellationToken(true);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.CreateAsync(new Product(), token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.UpdateAsync(product.Id, new Product(), token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.DeleteAsync(product.Id, token));
+        Assert.Equal("Original", (await db.Products.AsNoTracking().SingleAsync()).Name);
+    }
+
+    [Fact]
     public async Task StockMovement_StaleBalanceRejectsChangeAndRollsBackHistory()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:;Pooling=False");

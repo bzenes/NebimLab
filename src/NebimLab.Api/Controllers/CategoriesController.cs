@@ -1,51 +1,49 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using NebimLab.Api.Data;
 using NebimLab.Api.DTOs.Products;
 using NebimLab.Api.Models;
 using NebimLab.Api.Security;
+using NebimLab.Application.Catalog;
 
 namespace NebimLab.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public sealed class CategoriesController(AppDbContext context) : ControllerBase
+public sealed class CategoriesController(CategoryService categories) : ControllerBase
 {
     [HttpGet]
     [Authorize(Policy = ApiSecurity.CatalogRead)]
-    public async Task<ActionResult<IReadOnlyList<CategoryDto>>> GetAll(CancellationToken cancellationToken)
-    {
-        var categories = await context.Categories.AsNoTracking()
-            .OrderBy(item => item.Name).ThenBy(item => item.Id)
-            .Select(item => new CategoryDto(item.Id, item.Name))
-            .ToListAsync(cancellationToken);
-        return Ok(categories);
-    }
+    public async Task<ActionResult<IReadOnlyList<CategoryDto>>> GetAll(CancellationToken token) =>
+        Ok((await categories.ListAsync(token)).Select(Map));
 
     [HttpGet("{id:int}")]
     [Authorize(Policy = ApiSecurity.CatalogRead)]
-    public async Task<ActionResult<CategoryDto>> GetById(int id, CancellationToken cancellationToken)
-    {
-        var category = await context.Categories.AsNoTracking()
-            .Where(item => item.Id == id).Select(item => new CategoryDto(item.Id, item.Name))
-            .SingleOrDefaultAsync(cancellationToken);
-
-        if (category is null)
-        {
-            return Problem(statusCode: StatusCodes.Status404NotFound, detail: "Kategori bulunamadı.");
-        }
-
-        return Ok(category);
-    }
+    public async Task<ActionResult<CategoryDto>> GetById(int id, CancellationToken token) =>
+        await categories.FindAsync(id, token) is { } category ? Ok(Map(category)) : Missing();
 
     [HttpPost]
     [Authorize(Policy = ApiSecurity.CatalogWrite)]
-    public async Task<ActionResult<CategoryDto>> Create(CreateCategoryDto request, CancellationToken cancellationToken)
+    public async Task<ActionResult<CategoryDto>> Create(CreateCategoryDto request, CancellationToken token)
     {
-        var category = new Category { Name = request.Name.Trim() };
-        context.Categories.Add(category);
-        await context.SaveChangesAsync(cancellationToken);
-        return CreatedAtAction(nameof(GetById), new { id = category.Id }, new CategoryDto(category.Id, category.Name));
+        var category = await categories.CreateAsync(request.Name, token);
+        return CreatedAtAction(nameof(GetById), new { id = category.Id }, Map(category));
     }
+
+    [HttpPut("{id:int}")]
+    [Authorize(Policy = ApiSecurity.CatalogWrite)]
+    public async Task<ActionResult<CategoryDto>> Rename(int id, CreateCategoryDto request, CancellationToken token) =>
+        await categories.RenameAsync(id, request.Name, token) is { } category ? Ok(Map(category)) : Missing();
+
+    [HttpDelete("{id:int}")]
+    [Authorize(Policy = ApiSecurity.CatalogWrite)]
+    public async Task<IActionResult> Delete(int id, CancellationToken token) =>
+        await categories.RemoveAsync(id, token) switch
+        {
+            CategoryRemoval.Deleted => NoContent(),
+            CategoryRemoval.InUse => Problem(statusCode: 409, detail: "Bu kategori aktif veya arşivlenmiş bir ürüne bağlı."),
+            _ => Missing()
+        };
+
+    private ObjectResult Missing() => Problem(statusCode: 404, detail: "Kategori bulunamadı.");
+    private static CategoryDto Map(Category category) => new(category.Id, category.Name);
 }

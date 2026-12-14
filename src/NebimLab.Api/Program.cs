@@ -19,6 +19,8 @@ using NebimLab.Api.Validation;
 using FluentValidation;
 using NebimLab.Application.Orders;
 using Microsoft.OpenApi;
+using NebimLab.Application.Catalog;
+using NebimLab.Api.Infrastructure.Catalog;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -35,9 +37,11 @@ builder.Logging.AddJsonConsole(options =>
 
 // Servis kayıtları
 builder.Services.AddControllers();
+builder.Services.AddSingleton<LocalTelemetry>();
 builder.AddApiSecurity();
 if (builder.Environment.IsDevelopment())
 {
+    builder.Services.AddSingleton<ILoggerProvider, LocalWarningProvider>();
     builder.Services.AddSingleton<LocalPanelAccounts>();
     builder.Services.AddAntiforgery(options =>
     {
@@ -71,6 +75,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
+    options.SchemaFilter<ProductSchemaFilter>();
+    options.OperationFilter<ProductQueryFilter>();
     options.AddSecurityDefinition("bearer", new OpenApiSecurityScheme
     {
         Type = SecuritySchemeType.Http,
@@ -85,6 +91,8 @@ builder.Services.AddSwaggerGen(options =>
 
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddSingleton<ProductDetailCache>();
+builder.Services.AddScoped<CategoryService>();
+builder.Services.AddScoped<ICategoryStore, EfCategoryStore>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<IOrderStore, EfOrderStore>();
 builder.Services.AddHostedService<ReservationExpiryWorker>();
@@ -92,10 +100,12 @@ builder.Services.Configure<OrderMessagingOptions>(builder.Configuration.GetSecti
 builder.Services.AddSingleton<RabbitOrderBroker>();
 builder.Services.AddSingleton<IOrderEventPublisher, RabbitOrderPublisher>();
 builder.Services.AddScoped<OrderOutboxDispatcher>();
+builder.Services.AddScoped<OrderOutboxRecovery>();
 builder.Services.AddScoped<OrderReservationInbox>();
 builder.Services.AddHostedService<OrderOutboxWorker>();
 builder.Services.AddHostedService<RabbitOrderConsumer>();
-builder.Services.AddHostedService<OrderMessagingMonitor>();
+builder.Services.AddSingleton<OrderMessagingMonitor>();
+builder.Services.AddHostedService(provider => provider.GetRequiredService<OrderMessagingMonitor>());
 builder.Services.AddScoped<OrderMessagingRetention>();
 builder.Services.AddHostedService<OrderMessagingRetentionWorker>();
 builder.Services.AddScoped<SupplierCatalogImporter>();
@@ -143,7 +153,8 @@ if (hasLocalPanel)
 
             context.Response.Headers.ContentSecurityPolicy =
                 "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
-            context.Response.Headers.CacheControl = "no-store";
+            context.Response.Headers.CacheControl = "no-cache, no-store";
+            context.Response.Headers.Pragma = "no-cache";
             await next(context);
         });
         panel.UseDefaultFiles();

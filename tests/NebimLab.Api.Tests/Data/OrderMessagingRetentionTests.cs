@@ -115,14 +115,4 @@ public sealed class OrderMessagingRetentionTests
         Assert.Empty(await context.ProcessedOrderReservations.ToListAsync(token));
     }
 
-    private sealed class SqlServerFactAttribute : FactAttribute
-    {
-        public SqlServerFactAttribute()
-        {
-            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SqlServerTestSchema.ConnectionSetting)))
-            {
-                Skip = $"Set {SqlServerTestSchema.ConnectionSetting} to an isolated SQL Server tempdb connection.";
-            }
-        }
-    }
 }

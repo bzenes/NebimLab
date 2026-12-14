@@ -14,7 +14,12 @@ public sealed class SupplierCatalogImporter(
 {
     public async Task<SupplierCatalogImportResult> ImportAsync(CancellationToken cancellationToken)
     {
-        var items = await client.ReadAsync(cancellationToken);
+        return await ImportItemsAsync(await client.ReadAsync(cancellationToken), cancellationToken);
+    }
+
+    internal async Task<SupplierCatalogImportResult> ImportItemsAsync(
+        IReadOnlyList<SupplierProduct?> items, CancellationToken cancellationToken)
+    {
         var products = new List<CreateProductDto>(items.Count);
         foreach (var item in items)
         {

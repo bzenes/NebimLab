@@ -1,0 +1,43 @@
+h2 { font-size: 1.15rem; margin: 0; letter-spacing: -.02em; }
+small, time, p { color: var(--muted); }
+small { font-weight: 650; }
+time, .tiles span { font-size: .89rem; }
+.tabs, .heading, .item, #import { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
+.tabs { margin-bottom: 2rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
+.tabs button:not([aria-pressed=true]) { background: transparent; color: var(--muted); border-color: transparent; }
+.heading, .item { justify-content: space-between; }
+.heading { margin-bottom: 1rem; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .9rem; }
+.sheet, .tiles div { background: white; padding: 1.3rem; border: 1px solid var(--line); border-radius: .85rem; }
+.sheet { margin: 1.2rem 0; }
+.tiles div:first-child { background: var(--accent); color: white; }
+.tiles strong { display: block; font-size: clamp(1.25rem, 2.6vw, 2.1rem); margin-top: .55rem; overflow-wrap: anywhere; }
+.item { padding-block: 1rem; overflow-wrap: anywhere; }
+.item + .item { border-top: 1px solid var(--line); }
+.item .secondary:last-child { color: #a33329; }
+.bar { display: grid; grid-template-columns: 8rem 1fr 3rem; align-items: center; gap: .7rem; margin-top: 1.3rem; }
+.bar strong { text-align: right; }
+progress { width: 100%; height: 1.3rem; accent-color: var(--accent); }
+.bar:nth-child(2) progress { accent-color: #567bc4; }
+.bar:last-child progress { accent-color: #bd722b; }
+.stack { display: grid; gap: 1rem; padding: 1.5rem; }
+input, select { display: block; width: 100%; margin-top: .35rem; }
+#import label { max-width: 100%; }
+table { margin-top: 1rem; }
+#notice, #error { background: #ddf5ee; color: #104e45; padding: .8rem; border-radius: .5rem; }
+#notice.bad, #error { background: #fff1ed; color: #932f26; }
+@media (max-width: 970px) {
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tiles div, .sheet { padding: .8rem; }
+    .bar { grid-template-columns: 6.2rem 1fr 2.4rem; font-size: .9rem; }
+    .tabs { gap: .25rem; }
+}
+@media print {
+    body { display: block; background: white; print-color-adjust: exact; }
+    .sidebar, .tabs, .header-actions, #notice, #workspace section:not(#summary) { display: none; }
+    .tiles { grid-template-columns: repeat(4, 1fr); }
+    #summary { break-inside: avoid; }
+}
+#warnings { overflow-wrap: anywhere; }
+#events td { width: auto; }
+#events td:last-child { font-family: monospace; }
